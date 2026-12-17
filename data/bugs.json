@@ -1,0 +1,443 @@
+[
+  {
+    "id": "BUG-0101", "date": "2026-09-16", "developer": "Priya Sharma", "service": "payments-api",
+    "environment": "Docker, Python 3.11, FastAPI 0.115, docker compose",
+    "error": "ModuleNotFoundError: No module named 'httpx'",
+    "stack_trace": "File \"/app/app/clients/gateway.py\", line 3, in <module>\n    import httpx\nModuleNotFoundError: No module named 'httpx'",
+    "attempts": [
+      {"fix": "docker exec into the container and run pip install httpx", "worked": false, "note": "worked for 10 minutes, gone after the container restarted"},
+      {"fix": "add httpx==0.27.2 to requirements.txt and run docker compose build --no-cache payments-api", "worked": true, "note": "dependency is now baked into the image"}
+    ],
+    "root_cause": "Package was installed locally in the venv but never added to requirements.txt, so the image never had it",
+    "tags": ["dependency", "docker", "python"]
+  },
+  {
+    "id": "BUG-0102", "date": "2026-09-18", "developer": "Rahul Verma", "service": "payments-api",
+    "environment": "Postgres 15 on RDS, SQLAlchemy 2.0, 4 uvicorn workers, Kubernetes 3 replicas",
+    "error": "psycopg2.OperationalError: connection to server failed: FATAL: sorry, too many clients already",
+    "stack_trace": "sqlalchemy.exc.OperationalError: (psycopg2.OperationalError) FATAL:  sorry, too many clients already\n(Background on this error at: https://sqlalche.me/e/20/e3q8)",
+    "attempts": [
+      {"fix": "raise max_connections on RDS from 100 to 400", "worked": false, "note": "errors came back within a day and the DB used way more memory"},
+      {"fix": "set pool_size=5, max_overflow=5 per worker and put PgBouncer in transaction mode in front of Postgres", "worked": true, "note": "3 replicas x 4 workers x 10 = 120 was above the limit; PgBouncer caps it"}
+    ],
+    "root_cause": "Default SQLAlchemy pool per uvicorn worker multiplied across replicas exceeded Postgres max_connections",
+    "tags": ["postgres", "connection-pool", "kubernetes"]
+  },
+  {
+    "id": "BUG-0103", "date": "2026-09-22", "developer": "Ananya Reddy", "service": "web-dashboard",
+    "environment": "Next.js 14 app router, Chrome, calling payments-api",
+    "error": "Access to fetch at 'https://api.kiranacloud.in/v1/payouts' from origin 'https://dash.kiranacloud.in' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present",
+    "stack_trace": "TypeError: Failed to fetch\n    at fetchPayouts (payouts.ts:14:21)",
+    "attempts": [
+      {"fix": "set mode: 'no-cors' on the fetch call", "worked": false, "note": "request goes through but the response is opaque, body is empty"},
+      {"fix": "add https://dash.kiranacloud.in to ALLOWED_ORIGINS env var for payments-api CORSMiddleware and redeploy", "worked": true, "note": "new dashboard domain was never added after the domain move"}
+    ],
+    "root_cause": "Dashboard moved to a new subdomain but backend CORS allow-list still had the old domain",
+    "tags": ["cors", "frontend", "config"]
+  },
+  {
+    "id": "BUG-0104", "date": "2026-09-25", "developer": "Sneha Kulkarni", "service": "settlement-cron",
+    "environment": "Python 3.11, APScheduler, Kubernetes CronJob (UTC nodes)",
+    "error": "Daily settlement report for 24 Sep missing all transactions after 18:30",
+    "stack_trace": "No exception. Report rows: 1,842 expected ~2,600. Missing rows all between 18:30 and 23:59 IST.",
+    "attempts": [
+      {"fix": "re-run the cron manually", "worked": false, "note": "same missing rows"},
+      {"fix": "build the day window in Asia/Kolkata with zoneinfo and convert to UTC before querying created_at", "worked": true, "note": "query used naive datetime.date boundaries in UTC, which cut off at 18:30 IST"}
+    ],
+    "root_cause": "Day boundaries computed in UTC while business day is IST (UTC+5:30)",
+    "tags": ["timezone", "cron", "data"]
+  },
+  {
+    "id": "BUG-0105", "date": "2026-09-29", "developer": "Rahul Verma", "service": "notif-worker",
+    "environment": "Celery 5.4, Redis 7, docker compose",
+    "error": "redis.exceptions.ConnectionError: Error 111 connecting to localhost:6379. Connection refused.",
+    "stack_trace": "kombu.exceptions.OperationalError: Error 111 connecting to localhost:6379. Connection refused.",
+    "attempts": [
+      {"fix": "restart the redis container", "worked": false, "note": "redis was healthy the whole time"},
+      {"fix": "set CELERY_BROKER_URL=redis://redis:6379/0 (compose service name, not localhost)", "worked": true, "note": "localhost inside a container is the container itself"}
+    ],
+    "root_cause": "Inside docker compose, localhost points to the worker container, not the redis service",
+    "tags": ["docker", "redis", "networking", "config"]
+  },
+  {
+    "id": "BUG-0106", "date": "2026-10-01", "developer": "Karthik Iyer", "service": "ml-ranker",
+    "environment": "PyTorch 2.4, CUDA 12.1, single T4 GPU, batch inference",
+    "error": "torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 1.50 GiB. GPU 0 has a total capacity of 14.75 GiB of which 812.00 MiB is free.",
+    "stack_trace": "File \"ranker/infer.py\", line 88, in score_batch\n    logits = model(**batch)\ntorch.OutOfMemoryError: CUDA out of memory.",
+    "attempts": [
+      {"fix": "call torch.cuda.empty_cache() after every batch", "worked": false, "note": "no real change, memory was held by autograd graph"},
+      {"fix": "wrap inference in torch.inference_mode() and cut batch size from 256 to 128", "worked": true, "note": "inference was building gradients"}
+    ],
+    "root_cause": "Inference code ran without no_grad/inference_mode so activations were kept for backward",
+    "tags": ["pytorch", "gpu", "memory", "ml"]
+  },
+  {
+    "id": "BUG-0107", "date": "2026-10-03", "developer": "Priya Sharma", "service": "payments-api",
+    "environment": "Docker, Python 3.11, FastAPI, docker compose",
+    "error": "ModuleNotFoundError: No module named 'pandas'",
+    "stack_trace": "File \"/app/app/reports/export.py\", line 1, in <module>\n    import pandas as pd\nModuleNotFoundError: No module named 'pandas'",
+    "attempts": [
+      {"fix": "pip install pandas inside the running container", "worked": false, "note": "same trap as BUG-0101, lost on restart"},
+      {"fix": "add pandas==2.2.3 to requirements.txt and docker compose build --no-cache", "worked": true, "note": "also added a CI check: pip-compile --dry-run fails if imports are missing"}
+    ],
+    "root_cause": "Second time a new import was added without updating requirements.txt",
+    "tags": ["dependency", "docker", "python"]
+  },
+  {
+    "id": "BUG-0108", "date": "2026-10-06", "developer": "Arjun Mehta", "service": "orders-service",
+    "environment": "Kubernetes 1.29, Node 20, Helm chart, readiness and liveness probes on /healthz",
+    "error": "Back-off restarting failed container orders-service in pod orders-service-7d9f8-xk2lp (CrashLoopBackOff)",
+    "stack_trace": "Liveness probe failed: Get \"http://10.0.3.14:3000/healthz\": dial tcp 10.0.3.14:3000: connect: connection refused\nContainer orders-service failed liveness probe, will be restarted",
+    "attempts": [
+      {"fix": "increase memory limit from 512Mi to 1Gi", "worked": false, "note": "not an OOM, exit reason was liveness kill"},
+      {"fix": "add a startupProbe with failureThreshold 30 x periodSeconds 2 so liveness only starts after app boots", "worked": true, "note": "app takes ~25s to warm the product cache, liveness killed it at 10s"}
+    ],
+    "root_cause": "Liveness probe started before slow app startup finished",
+    "tags": ["kubernetes", "probes", "crashloop"]
+  },
+  {
+    "id": "BUG-0109", "date": "2026-10-08", "developer": "Sneha Kulkarni", "service": "payments-api",
+    "environment": "Pydantic Settings v2, Kubernetes secrets, production",
+    "error": "pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings\nGATEWAY_WEBHOOK_SECRET\n  Field required [type=missing]",
+    "stack_trace": "File \"/app/app/config.py\", line 22, in <module>\n    settings = Settings()\npydantic_core._pydantic_core.ValidationError: 1 validation error for Settings",
+    "attempts": [
+      {"fix": "add the variable to .env.production in the repo", "worked": false, "note": "prod reads from k8s secrets, not the .env file, and secrets must not be committed"},
+      {"fix": "add GATEWAY_WEBHOOK_SECRET to the payments-api ExternalSecret and the Helm values envFrom list", "worked": true, "note": "new setting was added to code but not to the secret manifest"}
+    ],
+    "root_cause": "New required setting added in code without adding it to the Kubernetes secret manifest",
+    "tags": ["config", "env-vars", "kubernetes", "secrets"]
+  },
+  {
+    "id": "BUG-0110", "date": "2026-10-10", "developer": "Ananya Reddy", "service": "web-dashboard",
+    "environment": "Next.js 14, React 18, server components, date-fns",
+    "error": "Error: Hydration failed because the initial UI does not match what was rendered on the server. Text content does not match server-rendered HTML: server \"10/10/2026, 06:45\" client \"10/10/2026, 12:15\"",
+    "stack_trace": "at throwOnHydrationMismatch (react-dom.development.js:12507)\n    at PayoutRow (payout-row.tsx:31)",
+    "attempts": [
+      {"fix": "add suppressHydrationWarning to the row", "worked": false, "note": "hid the warning but users saw the wrong time flash"},
+      {"fix": "format timestamps with an explicit timeZone 'Asia/Kolkata' via Intl.DateTimeFormat on both server and client", "worked": true, "note": "server ran in UTC, browser in IST"}
+    ],
+    "root_cause": "Date formatted with the runtime's local timezone; server is UTC, client is IST",
+    "tags": ["timezone", "frontend", "react", "hydration"]
+  },
+  {
+    "id": "BUG-0111", "date": "2026-10-13", "developer": "Rahul Verma", "service": "orders-service",
+    "environment": "Node 20, npm 10, CI on GitHub Actions",
+    "error": "npm ERR! ERESOLVE unable to resolve dependency tree\nnpm ERR! peer react@\"^17.0.0\" from react-table@7.8.0",
+    "stack_trace": "npm ERR! Found: react@18.3.1\nnpm ERR! Could not resolve dependency: peer react@\"^17.0.0\" from react-table@7.8.0",
+    "attempts": [
+      {"fix": "npm install --force", "worked": false, "note": "installed but table broke at runtime with duplicate React"},
+      {"fix": "migrate react-table v7 to @tanstack/react-table v8 which supports React 18", "worked": true, "note": "--legacy-peer-deps is a temporary escape hatch only"}
+    ],
+    "root_cause": "Unmaintained v7 package pinned to React 17 peer dependency",
+    "tags": ["dependency", "npm", "frontend"]
+  },
+  {
+    "id": "BUG-0112", "date": "2026-10-15", "developer": "Priya Sharma", "service": "payments-api",
+    "environment": "FastAPI, payment gateway webhooks, HMAC SHA256",
+    "error": "Webhook signature verification failed for event pay_evt_8H2k... (computed signature does not match X-Signature header)",
+    "stack_trace": "app.webhooks.SignatureError: signature mismatch\n  File \"/app/app/webhooks/router.py\", line 41, in verify",
+    "attempts": [
+      {"fix": "rotate the webhook secret in the gateway dashboard", "worked": false, "note": "secret was correct"},
+      {"fix": "compute HMAC over the raw request body (await request.body()) instead of json.dumps(await request.json())", "worked": true, "note": "re-serialising JSON changes key order and spacing"}
+    ],
+    "root_cause": "Signature computed over re-serialised JSON instead of raw bytes",
+    "tags": ["webhooks", "security", "payments"]
+  },
+  {
+    "id": "BUG-0113", "date": "2026-10-17", "developer": "Arjun Mehta", "service": "payments-api",
+    "environment": "Alembic 1.13, Postgres 15, two feature branches merged same day",
+    "error": "alembic.util.exc.CommandError: Multiple head revisions are present for given argument 'head'; please specify a specific target revision",
+    "stack_trace": "FAILED: Multiple head revisions are present ... heads: 3f2a9c1d7b44, 8e1c0a55d2f9",
+    "attempts": [
+      {"fix": "delete one of the migration files", "worked": false, "note": "staging DB already had that revision applied, broke staging"},
+      {"fix": "alembic merge -m 'merge heads' 3f2a9c1d7b44 8e1c0a55d2f9 then alembic upgrade head", "worked": true, "note": "added CI step: alembic heads must return exactly one head"}
+    ],
+    "root_cause": "Two branches each added a migration from the same parent",
+    "tags": ["database", "migrations", "ci"]
+  },
+  {
+    "id": "BUG-0114", "date": "2026-10-20", "developer": "Karthik Iyer", "service": "ml-ranker",
+    "environment": "Docker, FastAPI model server, model weights loaded from /models",
+    "error": "FileNotFoundError: [Errno 2] No such file or directory: '/models/ranker-v7.pt'",
+    "stack_trace": "File \"ranker/serve.py\", line 19, in load_model\n    state = torch.load(MODEL_PATH, map_location='cpu')\nFileNotFoundError",
+    "attempts": [
+      {"fix": "COPY the weights into the image", "worked": false, "note": "image became 2.3 GB, CI push timed out"},
+      {"fix": "download weights from the S3 model bucket in an initContainer into a shared emptyDir mounted at /models", "worked": true, "note": "MODEL_VERSION is an env var now"}
+    ],
+    "root_cause": "Model weights were only on the dev machine; .dockerignore excluded *.pt",
+    "tags": ["ml", "docker", "deployment"]
+  },
+  {
+    "id": "BUG-0115", "date": "2026-10-22", "developer": "Sneha Kulkarni", "service": "payments-api",
+    "environment": "Postgres 15, SQLAlchemy 2.0, /v1/merchants/{id}/payouts endpoint",
+    "error": "p95 latency for GET /v1/merchants/{id}/payouts jumped from 120ms to 4.8s",
+    "stack_trace": "No exception. pg_stat_statements shows 1 query for payouts + 340 queries SELECT * FROM bank_accounts WHERE id = $1",
+    "attempts": [
+      {"fix": "add Redis caching on the endpoint", "worked": false, "note": "cache misses were still 4s+, hid the real problem"},
+      {"fix": "use selectinload(Payout.bank_account) to remove the N+1 queries", "worked": true, "note": "p95 back to 140ms"}
+    ],
+    "root_cause": "Lazy-loaded relationship inside a loop caused N+1 queries",
+    "tags": ["postgres", "performance", "orm"]
+  },
+  {
+    "id": "BUG-0116", "date": "2026-10-24", "developer": "Rahul Verma", "service": "infra",
+    "environment": "GitHub Actions, actions/setup-python cache, pip",
+    "error": "CI green but deployed image crashed: ImportError: cannot import name 'BaseSettings' from 'pydantic'",
+    "stack_trace": "ImportError: cannot import name 'BaseSettings' from 'pydantic' (/usr/local/lib/python3.11/site-packages/pydantic/__init__.py)",
+    "attempts": [
+      {"fix": "re-run the workflow", "worked": false, "note": "CI kept using a stale pip cache with pydantic 1.x"},
+      {"fix": "pin pydantic and pydantic-settings in requirements.txt, include requirements hash in the cache key", "worked": true, "note": "unpinned pydantic pulled v2 in the image but v1 in CI cache"}
+    ],
+    "root_cause": "Unpinned dependency plus a stale CI cache meant CI and prod ran different versions",
+    "tags": ["dependency", "ci", "python"]
+  },
+  {
+    "id": "BUG-0117", "date": "2026-10-27", "developer": "Ananya Reddy", "service": "web-dashboard",
+    "environment": "Next.js 14, JWT auth via payments-api, 15 min access tokens",
+    "error": "401 Unauthorized: token expired, users logged out randomly every few minutes",
+    "stack_trace": "jwt.exceptions.ExpiredSignatureError: Signature has expired (on payments-api), token iat in the future by 94s",
+    "attempts": [
+      {"fix": "increase access token lifetime to 24h", "worked": false, "note": "security review rejected it"},
+      {"fix": "add leeway=60 to jwt.decode and enable chrony time sync on the auth node", "worked": true, "note": "one node clock drifted 94s"}
+    ],
+    "root_cause": "Clock skew between nodes without NTP sync",
+    "tags": ["auth", "jwt", "infra", "time"]
+  },
+  {
+    "id": "BUG-0118", "date": "2026-10-29", "developer": "Priya Sharma", "service": "invoice-service",
+    "environment": "Python 3.11, ReportLab PDF generation, merchant names in Telugu and Hindi",
+    "error": "Merchant names in Telugu render as black boxes in generated GST invoices",
+    "stack_trace": "No exception. PDF shows ■■■■ instead of 'శ్రీ లక్ష్మి కిరాణా'",
+    "attempts": [
+      {"fix": "encode names as UTF-8 before passing to ReportLab", "worked": false, "note": "they were already UTF-8, the font has no Telugu glyphs"},
+      {"fix": "register Noto Sans Telugu and Noto Sans Devanagari TTF fonts and pick font per script", "worked": true, "note": "Helvetica only covers Latin"}
+    ],
+    "root_cause": "Default PDF font has no glyphs for Indic scripts",
+    "tags": ["unicode", "pdf", "i18n"]
+  },
+  {
+    "id": "BUG-0119", "date": "2026-11-02", "developer": "Arjun Mehta", "service": "notif-worker",
+    "environment": "Celery 5.4, prefork pool, 8 workers, Kubernetes memory limit 1Gi",
+    "error": "Worker exited prematurely: signal 9 (SIGKILL) Job: 4412. OOMKilled",
+    "stack_trace": "celery.exceptions.WorkerLostError: Worker exited prematurely: signal 9 (SIGKILL)\nkubectl describe pod: Last State: Terminated Reason: OOMKilled",
+    "attempts": [
+      {"fix": "raise memory limit to 2Gi", "worked": false, "note": "memory kept growing until 2Gi too"},
+      {"fix": "set worker_max_tasks_per_child=200 and stop caching full template objects in a module-level dict", "worked": true, "note": "slow leak from the template cache"}
+    ],
+    "root_cause": "Unbounded module-level cache in long-lived Celery worker processes",
+    "tags": ["memory-leak", "celery", "kubernetes"]
+  },
+  {
+    "id": "BUG-0120", "date": "2026-11-04", "developer": "Sneha Kulkarni", "service": "settlement-cron",
+    "environment": "Python 3.11, Postgres timestamptz, Kubernetes CronJob schedule '0 0 * * *'",
+    "error": "Settlement cron ran at 05:30 IST instead of midnight IST, merchants got payouts late",
+    "stack_trace": "No exception. CronJob lastScheduleTime 2026-11-04T00:00:00Z",
+    "attempts": [
+      {"fix": "change schedule to '30 18 * * *'", "worked": true, "note": "Kubernetes CronJob schedules are in UTC; also set spec.timeZone: Asia/Kolkata on k8s 1.27+"}
+    ],
+    "root_cause": "CronJob schedule interpreted in UTC; team assumed IST",
+    "tags": ["timezone", "cron", "kubernetes"]
+  },
+  {
+    "id": "BUG-0121", "date": "2026-11-06", "developer": "Rahul Verma", "service": "orders-service",
+    "environment": "Node 20, axios, corporate proxy in Hyderabad office, calling partner logistics API",
+    "error": "Error: unable to get local issuer certificate (UNABLE_TO_GET_ISSUER_CERT_LOCALLY)",
+    "stack_trace": "at TLSSocket.onConnectSecure (node:_tls_wrap:1674:34)\n  code: 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'",
+    "attempts": [
+      {"fix": "set NODE_TLS_REJECT_UNAUTHORIZED=0", "worked": false, "note": "worked locally but is a security hole, blocked in review"},
+      {"fix": "export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/office-proxy-ca.pem on office machines only", "worked": true, "note": "only happens behind the office proxy, not in prod"}
+    ],
+    "root_cause": "Office TLS-inspecting proxy uses a private CA not in Node's bundle",
+    "tags": ["tls", "network", "node"]
+  },
+  {
+    "id": "BUG-0122", "date": "2026-11-09", "developer": "Karthik Iyer", "service": "ml-ranker",
+    "environment": "pandas 2.2, feature pipeline, nightly job",
+    "error": "ValueError: cannot convert float NaN to integer in features.py while casting merchant_age_days",
+    "stack_trace": "File \"pipeline/features.py\", line 57, in build\n    df['merchant_age_days'] = df['merchant_age_days'].astype(int)\nValueError: cannot convert float NaN to integer",
+    "attempts": [
+      {"fix": "fillna(0) before casting", "worked": false, "note": "new merchants then looked 0 days old AND old merchants with missing data too; ranking got worse"},
+      {"fix": "use nullable dtype astype('Int64') and add an explicit is_new_merchant feature", "worked": true, "note": "NaN came from merchants onboarded via the new partner flow without onboarding date"}
+    ],
+    "root_cause": "New onboarding flow produced merchants without onboarding date",
+    "tags": ["pandas", "data", "ml"]
+  },
+  {
+    "id": "BUG-0123", "date": "2026-11-11", "developer": "Priya Sharma", "service": "payments-api",
+    "environment": "Docker, python:3.12-slim base image upgrade",
+    "error": "ModuleNotFoundError: No module named 'distutils'",
+    "stack_trace": "File \"/usr/local/lib/python3.12/site-packages/old_sdk/setup_helpers.py\", line 2, in <module>\n    from distutils.version import LooseVersion\nModuleNotFoundError: No module named 'distutils'",
+    "attempts": [
+      {"fix": "apt-get install python3-distutils in the Dockerfile", "worked": false, "note": "package does not exist for 3.12 and slim image uses its own Python anyway"},
+      {"fix": "upgrade old_sdk to 3.x which uses packaging.version, and add setuptools as a stopgap", "worked": true, "note": "distutils was removed in Python 3.12"}
+    ],
+    "root_cause": "Python 3.12 removed distutils; an old SDK still imported it",
+    "tags": ["dependency", "python", "docker", "upgrade"]
+  },
+  {
+    "id": "BUG-0124", "date": "2026-11-13", "developer": "Arjun Mehta", "service": "payments-api",
+    "environment": "Postgres 15 on RDS, Celery tasks + API share the database, Kubernetes HPA scaled API to 8 replicas",
+    "error": "sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 5 reached, connection timed out, timeout 30.00",
+    "stack_trace": "sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 5 reached, connection timed out, timeout 30.00 (Background on this error at: https://sqlalche.me/e/20/3o7r)",
+    "attempts": [
+      {"fix": "raise pool_size to 30", "worked": false, "note": "moved the problem to Postgres: 'too many clients' again, same as BUG-0102"},
+      {"fix": "find the leak: a background task opened Session() without closing it; switch to 'with SessionLocal() as db' and keep PgBouncer", "worked": true, "note": "connections were leaking, pool size was fine"}
+    ],
+    "root_cause": "Sessions opened in a background task were never closed, leaking pool connections",
+    "tags": ["postgres", "connection-pool", "leak"]
+  },
+  {
+    "id": "BUG-0125", "date": "2026-11-16", "developer": "Ananya Reddy", "service": "web-dashboard",
+    "environment": "Next.js 14 on Vercel preview deployments, payments-api on Kubernetes",
+    "error": "CORS error only on preview deployments: origin https://dash-git-feat-refunds-kirana.vercel.app not allowed",
+    "stack_trace": "Access to fetch ... has been blocked by CORS policy: Response to preflight request doesn't pass access control check",
+    "attempts": [
+      {"fix": "allow_origins=['*'] in CORSMiddleware", "worked": false, "note": "breaks cookies because allow_credentials=True cannot be used with '*'"},
+      {"fix": "use allow_origin_regex=r'https://dash-git-.*-kirana\\.vercel\\.app' for staging only", "worked": true, "note": "preview URLs change per branch"}
+    ],
+    "root_cause": "Per-branch preview domains are not in the static CORS allow-list",
+    "tags": ["cors", "frontend", "config"]
+  },
+  {
+    "id": "BUG-0126", "date": "2026-11-18", "developer": "Rahul Verma", "service": "infra",
+    "environment": "Terraform 1.8, AWS, S3 remote state with DynamoDB lock",
+    "error": "Error acquiring the state lock: ConditionalCheckFailedException. Lock Info: ID 6c1f... Who: runner@gh-actions-8812",
+    "stack_trace": "Error: Error acquiring the state lock\nLock Info:\n  Operation: OperationTypeApply\n  Who: runner@gh-actions-8812",
+    "attempts": [
+      {"fix": "delete the DynamoDB lock item by hand", "worked": false, "note": "another apply was actually still running, caused state drift"},
+      {"fix": "wait for the running job, then add concurrency: terraform-prod to the workflow so only one apply runs", "worked": true, "note": "use terraform force-unlock only when the holder job is confirmed dead"}
+    ],
+    "root_cause": "Two CI applies ran concurrently on the same state",
+    "tags": ["terraform", "ci", "infra"]
+  },
+  {
+    "id": "BUG-0127", "date": "2026-11-20", "developer": "Sneha Kulkarni", "service": "payments-api",
+    "environment": "FastAPI, idempotency keys, payment gateway retries",
+    "error": "Duplicate payout created: merchant M-20931 paid twice for settlement S-118822",
+    "stack_trace": "No exception. Two payout rows with same settlement_id created 1.2s apart.",
+    "attempts": [
+      {"fix": "check 'if not exists' in Python before insert", "worked": false, "note": "race condition, both requests passed the check"},
+      {"fix": "add a unique constraint on (settlement_id) and use INSERT ... ON CONFLICT DO NOTHING with the idempotency key", "worked": true, "note": "gateway retried webhook after a slow response"}
+    ],
+    "root_cause": "Check-then-insert race when the gateway retried a webhook",
+    "tags": ["payments", "concurrency", "database", "webhooks"]
+  },
+  {
+    "id": "BUG-0128", "date": "2026-11-23", "developer": "Karthik Iyer", "service": "ml-ranker",
+    "environment": "Docker, python:3.11-slim, building on Apple Silicon laptop, deploying to amd64 nodes",
+    "error": "exec /usr/local/bin/python: exec format error",
+    "stack_trace": "standard_init_linux.go:228: exec user process caused: exec format error",
+    "attempts": [
+      {"fix": "rebuild the image", "worked": false, "note": "rebuilt on the same M3 laptop, same arm64 image"},
+      {"fix": "docker buildx build --platform linux/amd64, and build in CI only", "worked": true, "note": "image built on arm64 Mac, cluster is amd64"}
+    ],
+    "root_cause": "CPU architecture mismatch between build machine and cluster",
+    "tags": ["docker", "deployment", "architecture"]
+  },
+  {
+    "id": "BUG-0129", "date": "2026-11-25", "developer": "Priya Sharma", "service": "notif-worker",
+    "environment": "Docker, Celery, Python 3.11, docker compose",
+    "error": "ModuleNotFoundError: No module named 'jinja2'",
+    "stack_trace": "File \"/app/worker/templates.py\", line 2, in <module>\n    from jinja2 import Environment\nModuleNotFoundError: No module named 'jinja2'",
+    "attempts": [
+      {"fix": "add jinja2 to requirements.txt and rebuild with --no-cache", "worked": true, "note": "went straight to the known fix from BUG-0101 and BUG-0107; took 3 minutes"}
+    ],
+    "root_cause": "Third occurrence of an import added without updating requirements.txt",
+    "tags": ["dependency", "docker", "python"]
+  },
+  {
+    "id": "BUG-0130", "date": "2026-11-27", "developer": "Arjun Mehta", "service": "orders-service",
+    "environment": "Kubernetes, Node 20, rolling deploy, maxUnavailable 0",
+    "error": "502 Bad Gateway for ~20 seconds on every deploy",
+    "stack_trace": "ingress-nginx: upstream prematurely closed connection while reading response header from upstream",
+    "attempts": [
+      {"fix": "increase replica count", "worked": false, "note": "502s still happened on every rollout"},
+      {"fix": "handle SIGTERM with server.close() and add a preStop sleep 10 so endpoints are removed before shutdown", "worked": true, "note": "pods were killed while ingress still routed to them"}
+    ],
+    "root_cause": "No graceful shutdown; pods terminated before ingress stopped sending traffic",
+    "tags": ["kubernetes", "deployment", "node"]
+  },
+  {
+    "id": "BUG-0131", "date": "2026-11-30", "developer": "Ananya Reddy", "service": "web-dashboard",
+    "environment": "Next.js 14, environment variables, Vercel",
+    "error": "API calls going to http://localhost:8000 in production build",
+    "stack_trace": "GET http://localhost:8000/v1/payouts net::ERR_CONNECTION_REFUSED (from https://dash.kiranacloud.in)",
+    "attempts": [
+      {"fix": "set API_URL in Vercel env vars", "worked": false, "note": "browser code cannot read non-public env vars"},
+      {"fix": "rename to NEXT_PUBLIC_API_URL and redeploy (value is inlined at build time)", "worked": true, "note": "fallback default was localhost"}
+    ],
+    "root_cause": "Client-side env var missing the NEXT_PUBLIC_ prefix, fallback default used",
+    "tags": ["config", "env-vars", "frontend"]
+  },
+  {
+    "id": "BUG-0132", "date": "2026-12-02", "developer": "Sneha Kulkarni", "service": "settlement-cron",
+    "environment": "Python 3.11, datetime, month-end settlement job",
+    "error": "Month-end settlement for November skipped 30 Nov transactions",
+    "stack_trace": "No exception. Query: created_at BETWEEN '2026-11-01' AND '2026-11-30' (date literals)",
+    "attempts": [
+      {"fix": "use half-open range created_at >= start_IST AND created_at < next_month_start_IST, converted to UTC", "worked": true, "note": "BETWEEN with a date literal stops at 00:00 on the 30th; same IST/UTC family as BUG-0104"}
+    ],
+    "root_cause": "Inclusive BETWEEN on date literals plus IST/UTC boundary confusion",
+    "tags": ["timezone", "data", "cron", "database"]
+  },
+  {
+    "id": "BUG-0133", "date": "2026-12-03", "developer": "Rahul Verma", "service": "payments-api",
+    "environment": "Kubernetes, ExternalSecrets operator, new region ap-south-2 (Hyderabad)",
+    "error": "KeyError: 'REDIS_URL' on startup in the new ap-south-2 cluster",
+    "stack_trace": "File \"/app/app/cache.py\", line 6, in <module>\n    REDIS_URL = os.environ['REDIS_URL']\nKeyError: 'REDIS_URL'",
+    "attempts": [
+      {"fix": "kubectl set env deployment/payments-api REDIS_URL=...", "worked": false, "note": "got wiped on next Helm deploy"},
+      {"fix": "add the ap-south-2 SecretStore and REDIS_URL to the ExternalSecret in values-ap-south-2.yaml", "worked": true, "note": "same family as BUG-0109: config added in one place only"}
+    ],
+    "root_cause": "New region values file missing secrets present in the primary region",
+    "tags": ["config", "env-vars", "kubernetes", "secrets"]
+  },
+  {
+    "id": "BUG-0134", "date": "2026-12-05", "developer": "Karthik Iyer", "service": "ml-ranker",
+    "environment": "PyTorch 2.4, DataLoader num_workers=8, Kubernetes pod",
+    "error": "RuntimeError: DataLoader worker (pid 214) is killed by signal: Bus error. It is possible that dataloader's workers are out of shared memory.",
+    "stack_trace": "ERROR: Unexpected bus error encountered in worker. This might be caused by insufficient shared memory (shm).",
+    "attempts": [
+      {"fix": "set num_workers=0", "worked": false, "note": "works but training became 5x slower"},
+      {"fix": "mount an emptyDir with medium: Memory at /dev/shm (sizeLimit 2Gi)", "worked": true, "note": "Kubernetes gives containers only 64MB /dev/shm by default"}
+    ],
+    "root_cause": "Default 64MB shared memory in containers too small for DataLoader workers",
+    "tags": ["pytorch", "kubernetes", "memory", "ml"]
+  },
+  {
+    "id": "BUG-0135", "date": "2026-12-08", "developer": "Priya Sharma", "service": "payments-api",
+    "environment": "Postgres 15, Alembic, large table payouts (38M rows)",
+    "error": "Deploy hung for 9 minutes; API requests timing out during migration",
+    "stack_trace": "pg_stat_activity: ALTER TABLE payouts ADD COLUMN reversal_reason text NOT NULL DEFAULT 'none' waiting for AccessExclusiveLock",
+    "attempts": [
+      {"fix": "run migration at night", "worked": false, "note": "still blocked by a long-running analytics query"},
+      {"fix": "set lock_timeout='5s' in migrations, add column nullable first, backfill in batches, then add NOT NULL", "worked": true, "note": "never run blocking DDL on hot tables without lock_timeout"}
+    ],
+    "root_cause": "DDL waited on an exclusive lock behind a long query, blocking all writes",
+    "tags": ["database", "migrations", "postgres"]
+  },
+  {
+    "id": "BUG-0136", "date": "2026-12-10", "developer": "Arjun Mehta", "service": "notif-worker",
+    "environment": "Celery 5.4, Redis broker, SMS provider rate limit 100/s",
+    "error": "SMS provider returning 429 Too Many Requests; OTP SMS delayed up to 6 minutes",
+    "stack_trace": "httpx.HTTPStatusError: Client error '429 Too Many Requests' for url 'https://sms-gw.example/v2/send'",
+    "attempts": [
+      {"fix": "retry immediately on 429", "worked": false, "note": "made the storm worse"},
+      {"fix": "Celery rate_limit='90/s' on send_sms, exponential backoff with jitter via autoretry_for and retry_backoff=True, separate high-priority queue for OTP", "worked": true, "note": "marketing blast was starving OTPs"}
+    ],
+    "root_cause": "Marketing SMS blast and OTPs shared one queue with no rate limiting",
+    "tags": ["rate-limit", "celery", "queues"]
+  },
+  {
+    "id": "BUG-0137", "date": "2026-12-12", "developer": "Sneha Kulkarni", "service": "invoice-service",
+    "environment": "Python 3.11, Decimal, GST calculation 18% split CGST/SGST",
+    "error": "Invoice total off by ₹0.01 vs payment amount for some orders",
+    "stack_trace": "No exception. invoice.total=1180.01 payment.amount=1180.00 for order O-77213",
+    "attempts": [
+      {"fix": "round(total, 2) at the end", "worked": false, "note": "float rounding still drifted"},
+      {"fix": "use Decimal everywhere, quantize CGST and SGST each with ROUND_HALF_UP, derive total from the rounded parts", "worked": true, "note": "never use float for money"}
+    ],
+    "root_cause": "Floats used for money and tax split rounded independently",
+    "tags": ["payments", "money", "data"]
+  }
+]
