@@ -1,101 +1,161 @@
-# 🧠 DevRecall: a debugging agent that remembers every bug your team has fixed
+<div align="center">
 
-> Every engineering team fixes the same bug three times. The second time, someone wastes an afternoon. The third time, someone tries the fix that *already failed* last month.
->
-> **DevRecall stops that.** It remembers every past incident: the error, who fixed it, which fixes **worked** and which **failed**, and why. When something breaks, it answers from your team's history, not from generic internet advice. And every ✅ or ❌ you give it makes the next answer better.
+# DevRecall
 
-Built on **[Hindsight](https://github.com/vectorize-io/hindsight)** agent memory (retain → recall → reflect), with Groq-hosted LLMs for reasoning.
+### The debugger that remembers every bug your team has already fixed.
+
+[![tests](https://github.com/thoran1807/devrecall/actions/workflows/ci.yml/badge.svg)](https://github.com/thoran1807/devrecall/actions/workflows/ci.yml)
+![python](https://img.shields.io/badge/python-3.11%2B-0b2a52?labelColor=081f3e)
+![memory](https://img.shields.io/badge/memory-Hindsight-d7ff3a?labelColor=081f3e)
+![llm](https://img.shields.io/badge/LLM-Groq%20gpt--oss--120b-7cc7ff?labelColor=081f3e)
+![license](https://img.shields.io/badge/license-MIT-4ef0b0?labelColor=081f3e)
+
+<img src="docs/home.png" alt="DevRecall home: paste an incident, see three months of team memory as a timeline" width="100%">
+
+</div>
 
 ---
 
-## What it does
+Every engineering team fixes the same bug three times. The second time, someone loses an afternoon. The third time, someone confidently applies the fix that **already failed** last month, because the person who learned that lesson is on leave and the answer is buried in a Slack thread.
 
-| | Generic LLM | **DevRecall** |
+**DevRecall is an on-call debugging agent with long-term team memory.** It remembers every incident: the error, the service, who fixed it, **which fixes worked and which failed**, and why. When something breaks, it answers from your team's own history instead of generic internet advice. Every ✓ or ✗ you give it becomes new memory, so it gets measurably better with use, for everyone on the team.
+
+Memory is powered by **[Hindsight](https://github.com/vectorize-io/hindsight)**, using all three of its operations: `retain`, `recall` and `reflect`.
+
+## Memory vs. no memory, same model
+
+<img src="docs/recall.png" alt="Side-by-side: generic answer vs DevRecall's memory-grounded answer, with recalled incidents lit up on the timeline" width="100%">
+
+Same LLM, same incident. The left column has no memory. The middle column is DevRecall.
+
+| Incident | Same model, no memory | DevRecall |
 |---|---|---|
-| "No module named 'boto3'" in Docker | "Add it to requirements.txt" | "This is the **4th** missing-dependency crash since September (BUG-0101, 0107, 0129). **Don't** `pip install` inside the container; that failed in BUG-0101. Ask **Priya**, she fixed the last three." |
-| "Evening refunds missing from the daily report" | "Check your time-window logic" | "Same **IST/UTC day-boundary** family as BUG-0104, 0120 and 0132. Use a half-open IST range converted to UTC. **Avoid** `BETWEEN` on date literals (BUG-0132). Ask **Sneha**." |
-| You click ❌ "didn't work" | Suggests the same thing again | Stores the failure as team memory, **never suggests it again**, and re-diagnoses |
+| `No module named 'boto3'` in Docker | "Add it to requirements.txt." | "**4th** missing-dependency crash since September (BUG-0101, 0107, 0129). **Don't** `pip install` inside the running container: that failed in BUG-0101. **Priya** fixed the last three." |
+| Evening refunds missing from the daily report | "Check your time-window logic." | "Same **IST/UTC day-boundary** family as BUG-0104, 0120 and 0132. Use a half-open IST range converted to UTC. **Avoid** `BETWEEN` on date literals (BUG-0132). Ask **Sneha**." |
+| You report "that didn't work" | Suggests the same thing again. | Retains the failure as team memory, **never suggests it again, to anyone**, and re-diagnoses. |
 
-### Features
-- **Side-by-side "amnesia vs. memory"**: the same incident answered by a memoryless LLM and by DevRecall, so the value of memory is obvious within seconds.
-- **🧠 Recalled memories panel**: every answer shows exactly which past incidents (ID, date, engineer, service) it used. Click a citation to jump to the memory.
-- **Known traps**: fixes that failed before are surfaced as "don't do this", with the bug that proves it.
-- **Who knows this**: routes you to the teammate who fixed the same family of bug before.
-- **Learning loop**: ✅/❌ feedback is retained into Hindsight instantly. A failed fix is never recommended again, by anyone on the team.
-- **Recurring pattern detection**: "4th occurrence since September".
-- **Team insights (Hindsight `reflect`)**: "Which fixes are traps we keep falling into?", "Who should I ask about Postgres?", "Which 3 guardrails would have prevented the most incidents?"
-- **`devrecall run`**: wrap any command. If it crashes, DevRecall diagnoses it from team memory right in your terminal and asks whether the fix worked.
-- **Memory over MCP for coding agents**: the same memory bank is available to Claude Code, Codex and other agents (including in Band rooms) through Hindsight's MCP server.
+## It learns while you watch
 
----
+<img src="docs/learning.png" alt="After clicking 'didn't work', the failure becomes LIVE-0001 memory and the next answer changes" width="100%">
+
+Click **✗ Didn't work** and the outcome is retained into Hindsight immediately. A red dot drops onto the timeline at *now*, the failed attempt shows up as `LIVE-0001` at the top of recalled memory, and the next diagnosis routes around it.
+
+## What makes it different
+
+- **Amnesia vs. memory, side by side.** The value of memory is visible in seconds, not described in a slide.
+- **Memory timeline.** Three months of incidents laid out by service. Recalled incidents light up and arc into *now*, and cited ones are ringed.
+- **Known traps.** Fixes that failed before are shown crossed out, with the bug that proves it.
+- **Who has fixed this.** Routes you to the teammate who solved the same family of bug.
+- **Recurring patterns.** "4× missing-dependency crash since September."
+- **Every claim is sourced.** Each answer cites bug IDs, and citations are validated against what Hindsight actually recalled, so the model can't invent history.
+- **Team insights with `reflect`.** "Which fixes are traps we keep falling into?" "Who should I ask about Postgres?" "Which three guardrails would have prevented the most incidents?"
+- **`devrecall run` in your terminal.** Wrap any command. If it crashes, team memory diagnoses it on the spot.
+- **Memory for your coding agents.** The same memory bank is exposed over MCP, so agents running in [Band](https://www.band.ai) rooms (or any MCP client) check team history before they touch code.
+
+<img src="docs/insights.png" alt="Team insights powered by Hindsight reflect" width="100%">
 
 ## How Hindsight memory is used
 
-DevRecall makes memory the product, not a feature. All three Hindsight operations do real work:
-
 ```mermaid
 flowchart LR
-    U[Engineer<br/>web UI or terminal] -->|error + service + env| API[FastAPI]
-    API -->|recall: semantic + keyword + graph + temporal| H[(Hindsight<br/>memory bank)]
-    H -->|past incidents, failed fixes, who fixed what| API
-    API -->|incident + recalled memory| LLM[Groq LLM<br/>gpt-oss-120b]
-    LLM -->|fix, traps, pattern, who to ask, citations| U
-    U -->|✅ worked / ❌ failed| API
-    API -->|retain outcome with timestamp| H
+    U[Engineer<br/>web or terminal] -->|error · service · env| API[FastAPI]
+    API -->|recall<br/>semantic + keyword + graph + temporal| H[(Hindsight<br/>memory bank)]
+    H -->|past incidents · failed fixes · who fixed what| API
+    API -->|incident + recalled memory| LLM[Groq<br/>gpt-oss-120b]
+    LLM -->|fix · traps · pattern · owner · citations| U
+    U -->|✓ worked / ✗ failed| API
+    API -->|retain outcome, timestamped| H
     I[Team insights] -->|reflect| H
-    A[Coding agents in Band rooms<br/>Claude Code, Codex] -->|MCP| H
+    A[Coding agents in Band rooms<br/>or any MCP client] -->|MCP| H
 ```
 
-| Hindsight op | Where | What it does |
+| Hindsight operation | Where | Why it matters |
 |---|---|---|
-| `create_bank` | [`memory.py`](memory.py) `ensure_bank()` | One bank per team, with a **mission** telling Hindsight what matters: errors, who fixed them, what WORKED vs FAILED, root causes, recurring patterns. |
-| `retain_batch` | [`memory.py`](memory.py) `retain_bugs()` | Loads incident history. Each bug is retained with its **real date as `timestamp`** (so "3 months ago" means something), plus `metadata` (bug ID, engineer, service) and `tags`. |
-| `recall` | [`memory.py`](memory.py) `recall()` | Each new error is recalled against the bank. Hindsight fuses semantic, BM25, entity-graph and temporal search, so `boto3` in Docker finds the `pandas`, `httpx` and `jinja2` incidents even though no keyword overlaps. |
-| `retain` | [`memory.py`](memory.py) `retain_outcome()` | **The learning loop.** Every ✅/❌ becomes a dated memory: *"fix X for error Y FAILED (note)"*. The next recall surfaces it as a trap. |
-| `reflect` | [`memory.py`](memory.py) `reflect()` | Team-level reasoning over all incidents: recurring traps, expertise routing, guardrails to build. |
-| observations | automatic | Hindsight consolidates facts into learned patterns, shown as 🧩 in the UI. |
+| `create_bank` with a **mission** | [`memory.py`](memory.py) `ensure_bank()` | Tells Hindsight what to extract: errors, owners, what **worked** vs. **failed**, root causes, recurring patterns. |
+| `retain_batch` | [`memory.py`](memory.py) `retain_bugs()` | Loads incident history. Each incident is retained with its **real date as `timestamp`** (so "three months ago" means something), plus `metadata` (bug ID, engineer, service) and `tags`. |
+| `recall` | [`memory.py`](memory.py) `recall()` | Multi-strategy retrieval. `boto3` in Docker finds the earlier `pandas`, `httpx` and `jinja2` incidents with no keyword overlap. Results keep their metadata, which powers the citations and the timeline. |
+| `retain` | [`memory.py`](memory.py) `retain_outcome()` | **The learning loop.** Every ✓/✗ becomes a dated memory such as *"fix X for error Y FAILED (what happened)"*, and the next recall surfaces it as a trap. |
+| `reflect` | [`memory.py`](memory.py) `reflect()` | Reasoning across the whole bank: recurring traps, who knows what, guardrails worth building. |
+| observations | automatic | Hindsight consolidates facts into learned patterns, shown as *LEARNED PATTERN* cards. |
 
-The LLM prompt ([`agent.py`](agent.py)) makes the model **ground answers in recalled memory, cite bug IDs, and never recommend a fix that memory says failed**. Cited IDs are validated against what was actually recalled, so it can't invent history.
-
----
+The prompt in [`agent.py`](agent.py) requires the model to ground answers in recalled memory, cite bug IDs, and **never recommend a fix that memory says failed**. Cited IDs are checked against the recall results before anything reaches the screen.
 
 ## Run it
 
 ```bash
 git clone https://github.com/thoran1807/devrecall && cd devrecall
 python -m venv .venv
-# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+# Windows: .venv\Scripts\activate     macOS / Linux: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env        # add your Groq + Hindsight Cloud keys
-python seed.py --reset      # loads 37 past incidents into Hindsight (~30s)
-uvicorn app:app --port 8000 # open http://localhost:8000
+cp .env.example .env          # add a Groq key and a Hindsight Cloud key
+python seed.py --reset        # loads 37 past incidents into Hindsight (~30 s)
+uvicorn app:app --port 8000   # open http://localhost:8000
 ```
 
-**Terminal crash-catcher:**
+Free-tier friendly: if the main model is rate-limited, DevRecall falls back to `openai/gpt-oss-20b`, then `qwen/qwen3.8-27b`, automatically.
+
+### In your terminal
+
 ```bash
 python cli.py run --service payments-api -- python examples/daily_payouts_export.py
 ```
-
-**Give coding agents the same memory (Claude Code / Codex, including in Band rooms):**
-```bash
-claude mcp add --transport http devrecall https://api.hindsight.ai/mcp/devrecall-kirana/ \
-  --header "Authorization: Bearer $HINDSIGHT_API_KEY"
 ```
+ModuleNotFoundError: No module named 'pandas'
+
+💥 Exit code 1. Asking the team's memory…
+
+🧠 DevRecall: Missing pandas package in the local environment
+🔁 Fifth missing-dependency ModuleNotFoundError in payments-api (BUG-0101, BUG-0107, BUG-0123, BUG-0129)
+  1. Install pandas==2.2.3 (the version pinned in production)
+  ✗ Don't: pip install inside a running container (BUG-0101: lost on restart)
+  👤 Ask Priya Sharma: fixed the last three dependency crashes
+
+Try the fix. Did it work? [y]es / [n]o / Enter to skip:
+```
+
+### Give coding agents the same memory (Band, or any MCP client)
+
+Hindsight serves the memory bank over MCP. In Band Desktop, open your agent, go to **MCP → Add server**, and point it at the bank. Any other MCP client takes the same config:
+
+```json
+{
+  "mcpServers": {
+    "devrecall": {
+      "url": "https://api.hindsight.ai/mcp/devrecall-kirana/",
+      "headers": { "Authorization": "Bearer <HINDSIGHT_API_KEY>" }
+    }
+  }
+}
+```
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt && pytest -q
+```
+
+The tests run offline (Hindsight and the LLM are stubbed). They cover citation validation, the failed-fix loop reaching the prompt, feedback persistence, input limits, and clean `502`s when an upstream service is down.
 
 ## The data
-[`data/bugs.json`](data/bugs.json) holds 37 incidents from a fictional Hyderabad fintech team ("Kirana Cloud"). There are 6 engineers and 7 services (payments API, settlement cron, notification worker, Next.js dashboard, ML ranker, and more) spanning Sep–Dec 2026. Each one has realistic stack traces, **failed attempts** with reasons, the working fix and the root cause. Recurring families (missing dependencies, IST/UTC boundaries, Postgres connection exhaustion, config drift between environments, CORS) are what let memory shine.
+
+[`data/bugs.json`](data/bugs.json) holds 37 incidents from a fictional Hyderabad fintech team, *Kirana Cloud*: 6 engineers and 8 services (payments API, settlement cron, notification worker, Next.js dashboard, ML ranker, invoices, orders, infra), spanning September to December 2026. Every incident has a realistic stack trace, **failed attempts with reasons**, the working fix and the root cause. Recurring families are deliberate, because that's what memory is for: missing dependencies, IST/UTC boundaries, Postgres connection exhaustion, config drift between environments, CORS.
 
 ## Project layout
+
 ```
-app.py        FastAPI routes: /api/ask, /api/feedback, /api/insights, /api/meta
-memory.py     All Hindsight calls: bank setup, retain, recall, reflect
-agent.py      Groq prompts and JSON output, with fallback model and retry
-cli.py        devrecall run: crash-catcher for any command
-seed.py       loads data/bugs.json into Hindsight
-static/       single-page UI (no build step)
+app.py          FastAPI: /api/ask · /api/feedback · /api/insights · /api/meta
+memory.py       every Hindsight call: bank setup, retain, recall, reflect
+agent.py        prompts, JSON output, citation validation, model fallback
+cli.py          devrecall run: crash-catcher for any command
+seed.py         loads data/bugs.json into Hindsight
+static/         single-page UI, no build step
+tests/          offline API tests
 ```
 
 ## Stack
-[Hindsight](https://hindsight.vectorize.io/) (agent memory, Cloud) · Groq (`openai/gpt-oss-120b`, falling back to `openai/gpt-oss-20b` and `qwen/qwen3.8-27b` on rate limits) · FastAPI · vanilla JS · Band Desktop for running coding agents in shared rooms.
 
-Learn more about [agent memory](https://vectorize.io/what-is-agent-memory).
+[Hindsight](https://hindsight.vectorize.io/) agent memory (Cloud) · Groq (`openai/gpt-oss-120b`) · FastAPI · vanilla JS + SVG · [Band](https://www.band.ai) for running coding agents with shared memory.
+
+Further reading: [what agent memory is and why it matters](https://vectorize.io/what-is-agent-memory).
+
+<sub>MIT licensed.</sub>
