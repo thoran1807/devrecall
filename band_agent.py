@@ -56,7 +56,8 @@ class DevRecallAdapter(SimpleAdapter):
 
     async def on_message(self, msg, tools, history, participants_msg, contacts_msg, *,
                          is_session_bootstrap, room_id):
-        await tools.send_message(await self.reply(msg.content, msg.sender_name or "Band user", room_id))
+        answer = await self.reply(msg.content, msg.sender_name or "Band user", room_id)
+        await tools.send_message(answer, mentions=[msg.sender_id])  # Band requires a mention: reply to the asker
 
     async def reply(self, content, who, room_id):
         text = re.sub(r"^(\s*@[\w.-]+[,:]?\s*)+", "", content or "").strip()
