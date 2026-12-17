@@ -96,6 +96,6 @@ static/       single-page UI (no build step)
 ```
 
 ## Stack
-[Hindsight](https://hindsight.vectorize.io/) (agent memory, Cloud) · Groq (`openai/gpt-oss-120b`, falling back to `qwen/qwen3-32b`) · FastAPI · vanilla JS · Band Desktop for running coding agents in shared rooms.
+[Hindsight](https://hindsight.vectorize.io/) (agent memory, Cloud) · Groq (`openai/gpt-oss-120b`, falling back to `openai/gpt-oss-20b` and `qwen/qwen3.8-27b` on rate limits) · FastAPI · vanilla JS · Band Desktop for running coding agents in shared rooms.
 
 Learn more about [agent memory](https://vectorize.io/what-is-agent-memory).

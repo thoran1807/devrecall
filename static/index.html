@@ -3,324 +3,496 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DevRecall · your team's debugging memory</title>
+<title>DevRecall · the debugger that remembers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
 <style>
-  :root {
-    --bg: #0a0c10; --panel: #11141b; --panel2: #161a23; --line: #232a37; --text: #e6e9ef; --dim: #8a93a6;
-    --gold: #f5b942; --gold-soft: rgba(245,185,66,.12); --green: #3ecf8e; --red: #ff6b6b; --blue: #6ea8ff;
-    --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Inter", "Segoe UI", system-ui, sans-serif; }
-  header { display: flex; align-items: center; gap: 18px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: #0d1016; position: sticky; top: 0; z-index: 5; }
-  .logo { font-weight: 800; font-size: 19px; letter-spacing: -.3px; display: flex; align-items: center; gap: 9px; }
-  .logo .dot { width: 26px; height: 26px; border-radius: 8px; background: radial-gradient(circle at 35% 35%, #ffd98a, var(--gold) 45%, #8a5a00); box-shadow: 0 0 18px rgba(245,185,66,.45); }
-  .logo small { font-weight: 500; color: var(--dim); font-size: 12.5px; }
-  .chips { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
-  .chip { border: 1px solid var(--line); background: var(--panel); padding: 4px 10px; border-radius: 999px; font-size: 12px; color: var(--dim); }
-  .chip b { color: var(--text); }
-  .chip.pulse { animation: pulse 1.2s ease 2; border-color: var(--gold); }
-  @keyframes pulse { 50% { box-shadow: 0 0 0 6px var(--gold-soft); } }
-  select, input, textarea { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
-  textarea { width: 100%; min-height: 120px; font-family: var(--mono); font-size: 12.5px; resize: vertical; }
-  input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold); }
-  nav { display: flex; gap: 4px; padding: 10px 24px 0; }
-  nav button { background: none; border: 0; color: var(--dim); padding: 8px 14px; border-bottom: 2px solid transparent; cursor: pointer; font: inherit; font-weight: 600; }
-  nav button.on { color: var(--text); border-color: var(--gold); }
-  main { padding: 18px 24px 40px; }
-  .grid { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(300px, 1fr); gap: 18px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
-  .card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-  .btn { background: var(--gold); color: #1a1200; border: 0; border-radius: 8px; padding: 9px 16px; font-weight: 700; cursor: pointer; font: inherit; font-weight: 700; }
-  .btn:disabled { opacity: .5; cursor: wait; }
-  .btn.ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--line); font-weight: 600; }
-  .btn.ok { background: var(--green); color: #00170c; } .btn.no { background: var(--red); color: #250000; }
-  .ex { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px dashed var(--line); background: none; color: var(--dim); cursor: pointer; }
-  .ex:hover { color: var(--text); border-color: var(--gold); }
-  label.tog { display: flex; gap: 6px; align-items: center; color: var(--dim); font-size: 13px; cursor: pointer; }
-  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
-  .compare.single { grid-template-columns: 1fr; }
-  .ans { border-radius: 12px; padding: 16px; border: 1px solid var(--line); background: var(--panel); }
-  .ans.mem { border-color: rgba(245,185,66,.55); box-shadow: 0 0 0 1px rgba(245,185,66,.15), 0 10px 40px -20px rgba(245,185,66,.5); }
-  .ans.plain { opacity: .82; }
-  .ans .hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .8px; font-weight: 700; }
-  .ans.mem .hd { color: var(--gold); }
-  .ans h3 { margin: 4px 0 8px; font-size: 16px; line-height: 1.35; }
-  .ans h4 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--dim); }
-  .ans ol, .ans ul { margin: 0; padding-left: 20px; } .ans li { margin: 3px 0; }
-  pre, code { font-family: var(--mono); font-size: 12px; }
-  pre { background: #07090c; border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; margin: 6px 0; white-space: pre-wrap; }
-  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); text-transform: none; letter-spacing: 0; }
-  .badge.high { color: var(--green); border-color: var(--green); } .badge.medium { color: var(--gold); border-color: var(--gold); } .badge.low { color: var(--red); border-color: var(--red); }
-  .pattern { background: var(--gold-soft); border-left: 3px solid var(--gold); padding: 8px 10px; border-radius: 6px; margin: 8px 0; font-weight: 600; }
-  .trap { background: rgba(255,107,107,.08); border-left: 3px solid var(--red); padding: 8px 10px; border-radius: 6px; margin: 6px 0; }
-  .trap b { color: var(--red); }
-  .who { display: flex; gap: 10px; align-items: center; background: var(--panel2); padding: 8px 10px; border-radius: 8px; margin-top: 6px; }
-  .avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #111; flex: none; }
-  .ref { font-family: var(--mono); font-size: 11px; padding: 1px 7px; border-radius: 6px; background: var(--gold-soft); color: var(--gold); cursor: pointer; border: 0; margin: 2px 2px 0 0; }
-  .muted { color: var(--dim); }
-  .fb { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .fb input { flex: 1; min-width: 160px; }
-  .mems { display: flex; flex-direction: column; gap: 8px; max-height: 520px; overflow-y: auto; padding-right: 4px; }
-  .mcard { border: 1px solid var(--line); background: var(--panel2); border-radius: 8px; padding: 9px 10px; font-size: 12.5px; transition: .3s; }
-  .mcard.cited { border-color: var(--gold); background: linear-gradient(180deg, var(--gold-soft), var(--panel2)); }
-  .mcard.flash { box-shadow: 0 0 0 3px var(--gold); }
-  .mcard .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: var(--dim); font-size: 11.5px; margin-bottom: 4px; }
-  .mcard .id { font-family: var(--mono); color: var(--gold); font-weight: 700; }
-  .live { color: var(--green); border: 1px solid var(--green); border-radius: 4px; padding: 0 5px; font-size: 10px; font-weight: 700; }
-  .log { font-family: var(--mono); font-size: 11.5px; max-height: 220px; overflow-y: auto; background: #07090c; border-radius: 8px; padding: 8px 10px; border: 1px solid var(--line); }
-  .log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .log .r { color: var(--blue); } .log .w { color: var(--green); } .log .f { color: var(--red); } .log .l { color: var(--dim); } .log .x { color: var(--gold); }
-  .empty { color: var(--dim); text-align: center; padding: 30px 10px; font-size: 13px; }
-  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--gold); border-radius: 50%; animation: s .8s linear infinite; vertical-align: -2px; }
-  @keyframes s { to { transform: rotate(360deg); } }
-  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--gold); padding: 10px 18px; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); z-index: 20; display: none; }
-  .presets { display: flex; flex-wrap: wrap; gap: 8px; }
-  .md h1, .md h2, .md h3 { font-size: 15px; margin: 14px 0 6px; text-transform: none; letter-spacing: 0; color: var(--text); }
-  .md p { margin: 6px 0; } .md ul, .md ol { padding-left: 20px; }
-  .bars { display: flex; flex-direction: column; gap: 6px; }
-  .bar { display: grid; grid-template-columns: 120px 1fr 30px; gap: 8px; align-items: center; font-size: 12.5px; }
-  .bar span.fill { height: 10px; border-radius: 5px; background: linear-gradient(90deg, #8a5a00, var(--gold)); display: block; }
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  td, th { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--dim); font-weight: 600; font-size: 11.5px; text-transform: uppercase; }
-  .hidden { display: none !important; }
-  @media (max-width: 1000px) { .grid, .compare { grid-template-columns: 1fr; } }
+:root {
+  --paper: #f2efe6; --card: #fbf9f3; --ink: #16140f; --ink2: #3a362d; --mute: #7a7466; --rule: #dcd5c4; --rule2: #e8e2d4;
+  --sig: #ff5b14; --sig-ink: #c43d00; --sig-soft: #ffe6d8; --ok: #1d7a46; --ok-soft: #dcefe2; --bad: #b3261e; --bad-soft: #f8e1dc;
+  --term: #14130f; --term-text: #ece7da;
+  --serif: "Instrument Serif", Georgia, serif; --sans: "Geist", "Segoe UI", system-ui, sans-serif; --mono: "Geist Mono", "Cascadia Code", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body { margin: 0; color: var(--ink); font: 14.5px/1.55 var(--sans); -webkit-font-smoothing: antialiased;
+  background-image: radial-gradient(var(--rule2) 1px, transparent 1px); background-size: 22px 22px; }
+::selection { background: var(--sig); color: #fff; }
+button { font: inherit; cursor: pointer; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 0 32px; }
+
+/* header */
+header { border-bottom: 1px solid var(--ink); background: var(--paper); position: sticky; top: 0; z-index: 10; }
+header .wrap { display: flex; align-items: stretch; height: 64px; }
+.brand { display: flex; align-items: center; gap: 12px; padding-right: 28px; border-right: 1px solid var(--rule); }
+.mark { width: 30px; height: 30px; background: var(--ink); color: var(--paper); display: grid; place-items: center; font: 600 13px var(--mono); border-radius: 7px; position: relative; }
+.mark::after { content: ""; position: absolute; right: -3px; top: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--sig); border: 2px solid var(--paper); }
+.word { font: 30px/1 var(--serif); letter-spacing: -.3px; }
+.word em { color: var(--sig-ink); }
+nav.tabs { display: flex; margin-left: 8px; }
+nav.tabs button { background: none; border: 0; padding: 0 18px; color: var(--mute); font-weight: 500; position: relative; }
+nav.tabs button.on { color: var(--ink); }
+nav.tabs button.on::after { content: ""; position: absolute; left: 18px; right: 18px; bottom: -1px; height: 3px; background: var(--sig); }
+.stats { display: flex; margin-left: auto; }
+.stat { padding: 0 20px; border-left: 1px solid var(--rule); display: flex; flex-direction: column; justify-content: center; }
+.stat b { font: 500 20px/1.1 var(--mono); font-variant-numeric: tabular-nums; }
+.stat span { font-size: 11px; color: var(--mute); text-transform: uppercase; letter-spacing: .7px; }
+.stat.bump b { animation: bump .9s ease; }
+@keyframes bump { 30% { color: var(--sig); transform: translateY(-3px); } }
+.me { display: flex; align-items: center; gap: 10px; padding-left: 20px; border-left: 1px solid var(--rule); }
+.av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 600 11.5px var(--mono); color: var(--ink); flex: none; border: 1px solid var(--ink); }
+.me select { border: 0; background: none; font: 500 14px var(--sans); color: var(--ink); padding: 4px 2px; cursor: pointer; }
+.me small { display: block; font-size: 10.5px; color: var(--mute); text-transform: uppercase; letter-spacing: .7px; }
+
+/* hero / input */
+.hero { display: grid; grid-template-columns: minmax(280px, 0.9fr) minmax(0, 2fr); gap: 40px; padding-top: 36px; padding-bottom: 26px; align-items: start; }
+.hero h1 { font: 64px/0.95 var(--serif); margin: 0 0 14px; letter-spacing: -1px; }
+.hero h1 em { color: var(--sig-ink); }
+.hero p.lede { color: var(--ink2); font-size: 16px; max-width: 420px; margin: 0 0 18px; }
+.kicker { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: 1.2px; color: var(--mute); }
+.ex-list { display: flex; flex-direction: column; border-top: 1px solid var(--rule); margin-top: 8px; }
+.ex { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: none; border: 0; border-bottom: 1px solid var(--rule); padding: 10px 2px; text-align: left; color: var(--ink2); }
+.ex:hover { color: var(--ink); background: var(--sig-soft); padding-left: 8px; }
+.ex span.svc { font: 11.5px var(--mono); color: var(--mute); }
+.ex b { font-weight: 500; }
+.ex b::before { content: "→ "; color: var(--sig); }
+.term { background: var(--term); border-radius: 14px; overflow: hidden; box-shadow: 0 1px 0 #000, 0 30px 60px -40px rgba(22,20,15,.6); }
+.term-bar { display: flex; align-items: center; gap: 7px; padding: 10px 14px; border-bottom: 1px solid #2a2820; font: 11.5px var(--mono); color: #8d877a; }
+.term-bar i { width: 10px; height: 10px; border-radius: 50%; background: #3a372f; display: inline-block; }
+.term-bar .t { margin-left: 8px; }
+.term textarea { width: 100%; min-height: 150px; border: 0; background: transparent; color: var(--term-text); font: 13px/1.6 var(--mono); padding: 14px 16px 6px 34px; resize: vertical; outline: none;
+  background-image: linear-gradient(90deg, transparent 22px, transparent 22px); }
+.term .gutter { position: relative; }
+.term .gutter::before { content: "$"; position: absolute; left: 16px; top: 14px; font: 13px/1.6 var(--mono); color: var(--sig); }
+.term textarea::placeholder { color: #6d685c; }
+.term-foot { display: flex; gap: 10px; align-items: center; padding: 10px 12px 12px 14px; border-top: 1px solid #2a2820; flex-wrap: wrap; }
+.term-foot select, .term-foot input { background: #1f1d17; border: 1px solid #34312a; color: var(--term-text); border-radius: 8px; padding: 8px 10px; font: 12.5px var(--mono); outline: none; }
+.term-foot #env { flex: 1; min-width: 200px; }
+.term-foot select:focus, .term-foot input:focus { border-color: var(--sig); }
+.go { background: var(--sig); color: #fff; border: 0; border-radius: 9px; padding: 9px 18px; font-weight: 600; display: flex; gap: 10px; align-items: center; }
+.go kbd { font: 11px var(--mono); background: rgba(0,0,0,.18); padding: 2px 6px; border-radius: 4px; }
+.go:hover { background: #ff6d2d; } .go:disabled { opacity: .55; cursor: wait; }
+.tog { display: flex; align-items: center; gap: 8px; color: #a39d8f; font-size: 12.5px; cursor: pointer; user-select: none; }
+.tog input { accent-color: var(--sig); }
+
+/* timeline */
+.tl { border-top: 1px solid var(--ink); border-bottom: 1px solid var(--rule); padding: 16px 0 6px; background: var(--paper); }
+.tl-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.tl-head h2 { font: 26px var(--serif); margin: 0; }
+.tl-head h2 em { color: var(--sig-ink); }
+#tlsvg { width: 100%; display: block; overflow: visible; }
+#tlsvg .lane { stroke: var(--rule); stroke-width: 1; }
+#tlsvg .lane-l { font: 10.5px var(--mono); fill: var(--mute); }
+#tlsvg .month { font: 10.5px var(--mono); fill: var(--mute); text-transform: uppercase; }
+#tlsvg .mline { stroke: var(--rule); stroke-dasharray: 2 4; }
+#tlsvg .dot { fill: var(--ink); opacity: .28; transition: all .5s; cursor: pointer; }
+#tlsvg .dot.hit { fill: var(--sig); opacity: 1; }
+#tlsvg .dot.cited { fill: var(--sig); opacity: 1; stroke: var(--ink); stroke-width: 1.5; }
+#tlsvg .dot.live-ok { fill: var(--ok); opacity: 1; } #tlsvg .dot.live-bad { fill: var(--bad); opacity: 1; }
+#tlsvg .halo { fill: var(--sig); opacity: .18; }
+#tlsvg .arc { fill: none; stroke: var(--sig); stroke-width: 1.4; opacity: .75; stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: draw 1.1s ease forwards; }
+#tlsvg .arc.cited { stroke-width: 2.2; opacity: 1; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+#tlsvg .now { stroke: var(--ink); stroke-width: 1.5; }
+#tlsvg .now-l { font: 600 10.5px var(--mono); fill: var(--ink); }
+#tlsvg .drop { animation: drop .8s cubic-bezier(.2,1.6,.4,1); transform-box: fill-box; transform-origin: center; }
+@keyframes drop { from { transform: translateY(-40px) scale(2.2); opacity: 0; } }
+
+/* results */
+.results { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.45fr) minmax(300px, .95fr); gap: 0; border-bottom: 1px solid var(--rule); margin-bottom: 40px; }
+.results.single { grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); }
+.col { padding: 22px 24px 28px; border-left: 1px solid var(--rule); min-width: 0; }
+.col:first-child { border-left: 0; padding-left: 0; }
+.col:last-child { padding-right: 0; }
+.col-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 8px; }
+.pill { font: 500 10.5px var(--mono); text-transform: uppercase; letter-spacing: .8px; padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.pill.high { color: var(--ok); } .pill.medium { color: #9a6b00; } .pill.low { color: var(--bad); }
+
+.plain { color: var(--mute); }
+.plain h3 { font: 500 17px/1.35 var(--sans); color: var(--ink2); margin: 0 0 10px; }
+.plain ol { padding-left: 18px; margin: 8px 0; } .plain li { margin: 4px 0; }
+.plain .zero { margin-top: 16px; font: 12px var(--mono); border-top: 1px dashed var(--rule); padding-top: 10px; }
+.plain pre { background: #ebe7dc; color: var(--ink2); }
+
+.mem h3 { font: 34px/1.05 var(--serif); margin: 0 0 12px; letter-spacing: -.3px; }
+.cause { color: var(--ink2); font-size: 15px; margin: 0 0 16px; }
+.pattern { display: flex; gap: 16px; align-items: center; background: var(--ink); color: var(--paper); border-radius: 12px; padding: 14px 18px; margin: 0 0 18px; }
+.pattern .n { font: 56px/0.8 var(--serif); color: var(--sig); flex: none; }
+.pattern .n small { font-size: 26px; }
+.pattern div { font-size: 13.5px; } .pattern div b { display: block; font: 500 10.5px var(--mono); text-transform: uppercase; letter-spacing: 1px; color: #a8a191; margin-bottom: 2px; }
+.sec { font: 500 10.5px var(--mono); text-transform: uppercase; letter-spacing: 1.2px; color: var(--mute); margin: 20px 0 8px; display: flex; align-items: center; gap: 10px; }
+.sec::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+.steps { list-style: none; padding: 0; margin: 0; counter-reset: s; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 6px; padding: 7px 0; border-bottom: 1px solid var(--rule2); }
+.steps li::before { content: counter(s, decimal-leading-zero); font: 500 12px/1.9 var(--mono); color: var(--sig-ink); }
+pre, code { font-family: var(--mono); font-size: 12.5px; }
+pre { background: var(--term); color: var(--term-text); border-radius: 10px; padding: 12px 14px; margin: 10px 0 0; white-space: pre-wrap; word-break: break-word; position: relative; }
+pre .copy { position: absolute; top: 8px; right: 8px; background: #2a2820; color: #bdb6a6; border: 0; border-radius: 6px; font: 11px var(--mono); padding: 3px 8px; }
+code { background: var(--rule2); padding: 1px 5px; border-radius: 4px; }
+.trap { border: 1px solid #e9c3bb; background: var(--bad-soft); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.trap .what { text-decoration: line-through; text-decoration-color: var(--bad); text-decoration-thickness: 2px; font-weight: 500; }
+.trap .why { color: var(--ink2); font-size: 13px; margin-top: 3px; }
+.trap .tag { font: 600 10px var(--mono); color: var(--bad); letter-spacing: .8px; text-transform: uppercase; margin-right: 6px; text-decoration: none; display: inline-block; }
+.who { display: flex; gap: 12px; align-items: center; border: 1px solid var(--rule); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+.who .av { width: 40px; height: 40px; font-size: 13px; }
+.who b { font-weight: 600; }
+.guard { border-left: 3px solid var(--ink); padding: 4px 0 4px 12px; color: var(--ink2); }
+.ref { font: 500 11px var(--mono); background: var(--sig-soft); color: var(--sig-ink); border: 0; border-radius: 5px; padding: 2px 7px; margin: 0 3px 3px 0; }
+.ref:hover { background: var(--sig); color: #fff; }
+.ref.live { background: var(--ok-soft); color: var(--ok); }
+.meta-line { font: 11.5px var(--mono); color: var(--mute); margin-top: 16px; }
+.fb { margin-top: 22px; background: var(--card); border: 1px solid var(--ink); border-radius: 14px; padding: 14px; }
+.fb p { margin: 0 0 10px; font-weight: 500; } .fb p span { color: var(--mute); font-weight: 400; }
+.fb-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.fb button { border-radius: 9px; padding: 9px 14px; font-weight: 600; border: 1px solid var(--ink); background: var(--card); }
+.fb .y:hover { background: var(--ok); color: #fff; border-color: var(--ok); }
+.fb .n:hover { background: var(--bad); color: #fff; border-color: var(--bad); }
+.fb input { flex: 1; min-width: 160px; border: 1px solid var(--rule); border-radius: 9px; padding: 9px 11px; font: 13px var(--sans); background: #fff; outline: none; }
+.fb input:focus { border-color: var(--ink); }
+.fb button:disabled { opacity: .5; cursor: default; }
+
+.mems { display: flex; flex-direction: column; gap: 10px; max-height: 720px; overflow-y: auto; padding-right: 6px; }
+.case { border: 1px solid var(--rule); background: var(--card); border-radius: 12px; padding: 11px 12px; font-size: 13px; transition: box-shadow .3s, border-color .3s; }
+.case.cited { border-color: var(--sig); box-shadow: inset 3px 0 0 var(--sig); }
+.case.flash { box-shadow: 0 0 0 3px var(--sig); }
+.case-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.case-h .id { font: 600 12px var(--mono); }
+.case.cited .case-h .id { color: var(--sig-ink); }
+.case-h .ago { font: 11px var(--mono); color: var(--mute); }
+.case-p { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--mute); margin-bottom: 6px; }
+.case-p .av { width: 20px; height: 20px; font-size: 8.5px; }
+.case ul { margin: 0; padding-left: 16px; color: var(--ink2); } .case li { margin: 2px 0; }
+.badge-live { font: 600 9.5px var(--mono); background: var(--ok); color: #fff; border-radius: 4px; padding: 1px 5px; letter-spacing: .6px; }
+.badge-obs { font: 600 9.5px var(--mono); background: var(--ink); color: var(--paper); border-radius: 4px; padding: 1px 5px; letter-spacing: .6px; }
+.ops { margin-top: 18px; background: var(--term); border-radius: 12px; padding: 10px 12px; font: 11.5px/1.7 var(--mono); color: #8d877a; max-height: 190px; overflow-y: auto; }
+.ops .op { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ops .k { display: inline-block; width: 58px; font-weight: 600; }
+.ops .recall .k { color: #7fb3ff; } .ops .retain .k { color: #5fd39a; } .ops .fail .k { color: #ff8a7a; } .ops .reflect .k { color: var(--sig); } .ops .llm .k { color: #d8d1c0; }
+
+.idle { padding: 46px 0 60px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; border-bottom: 1px solid var(--rule); }
+.idle div { border-top: 2px solid var(--ink); padding-top: 12px; }
+.idle b { font: 28px/1.1 var(--serif); display: block; margin-bottom: 6px; font-weight: 400; }
+.idle span { color: var(--ink2); }
+.loading { padding: 40px 0; display: flex; align-items: center; gap: 14px; font: 13px var(--mono); color: var(--ink2); border-bottom: 1px solid var(--rule); }
+.loader { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--rule); border-top-color: var(--sig); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.err { background: var(--bad-soft); border: 1px solid #e9c3bb; padding: 14px 16px; border-radius: 12px; margin: 20px 0; }
+
+/* insights */
+.ins { display: grid; grid-template-columns: minmax(280px, .8fr) minmax(0, 2fr); gap: 48px; padding-top: 36px; padding-bottom: 60px; }
+.ins h1 { font: 52px/0.98 var(--serif); margin: 0 0 12px; }
+.ins h1 em { color: var(--sig-ink); }
+.qs { display: flex; flex-direction: column; border-top: 1px solid var(--ink); margin-top: 18px; }
+.qs button { text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rule); padding: 13px 4px; font: 21px/1.2 var(--serif); color: var(--ink2); }
+.qs button:hover, .qs button.on { color: var(--sig-ink); padding-left: 10px; }
+.ask-row { display: flex; gap: 8px; margin-top: 16px; }
+.ask-row input { flex: 1; border: 1px solid var(--ink); border-radius: 10px; padding: 11px 13px; font: 14px var(--sans); background: var(--card); outline: none; }
+.answer { background: var(--card); border: 1px solid var(--ink); border-radius: 16px; padding: 28px 32px; min-height: 300px; }
+.answer h2 { font: 34px/1.05 var(--serif); margin: 0 0 6px; }
+.answer .md h3 { font: 22px var(--serif); margin: 22px 0 8px; }
+.answer .md p { margin: 8px 0; color: var(--ink2); } .answer .md li { margin: 6px 0; color: var(--ink2); }
+.answer .md ul, .answer .md ol { padding-left: 20px; }
+
+/* archive */
+.arch { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(260px, 1fr); gap: 40px; padding-top: 36px; padding-bottom: 60px; }
+.arch h1 { font: 52px/0.98 var(--serif); margin: 0 0 18px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font: 500 10.5px var(--mono); text-transform: uppercase; letter-spacing: 1px; color: var(--mute); border-bottom: 1px solid var(--ink); padding: 8px 10px 8px 0; }
+td { border-bottom: 1px solid var(--rule); padding: 10px 10px 10px 0; vertical-align: top; }
+td.id { font: 600 12px var(--mono); white-space: nowrap; }
+td.d { font: 12px var(--mono); color: var(--mute); white-space: nowrap; }
+td .rc { color: var(--mute); display: block; margin-top: 2px; }
+.fails { font: 600 10px var(--mono); color: var(--bad); text-transform: uppercase; letter-spacing: .6px; }
+.bars { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--ink); padding-top: 14px; }
+.bar { display: grid; grid-template-columns: 110px 1fr 26px; gap: 10px; align-items: center; font: 12px var(--mono); }
+.bar i { height: 14px; background: var(--ink); display: block; border-radius: 2px; }
+.bar:first-child i { background: var(--sig); }
+
+.hidden { display: none !important; }
+.toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px); opacity: 0; background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 12px; font-size: 14px; transition: .35s; z-index: 30; max-width: 640px; box-shadow: 0 20px 40px -20px rgba(0,0,0,.5); }
+.toast.on { opacity: 1; transform: translateX(-50%); }
+.toast b { color: var(--sig); }
+@media (max-width: 1150px) {
+  .results, .results.single { grid-template-columns: 1fr; } .col { border-left: 0; padding: 20px 0; border-top: 1px solid var(--rule); }
+  .hero, .ins, .arch { grid-template-columns: 1fr; } .stats .stat:nth-child(n+3) { display: none; }
+}
 </style>
 </head>
 <body>
 <header>
-  <div class="logo"><span class="dot"></span>DevRecall <small>your team's debugging memory</small></div>
-  <div class="chips">
-    <span class="chip" id="cInc">… incidents</span>
-    <span class="chip" id="cMem">… memories</span>
-    <span class="chip" id="cFail">… failed fixes on record</span>
+  <div class="wrap">
+    <div class="brand"><div class="mark">dr</div><div class="word">Dev<em>Recall</em></div></div>
+    <nav class="tabs">
+      <button class="on" data-tab="debug">Debug</button>
+      <button data-tab="insights">Insights</button>
+      <button data-tab="archive">Memory archive</button>
+    </nav>
+    <div class="stats">
+      <div class="stat" id="sInc"><b>–</b><span>incidents</span></div>
+      <div class="stat" id="sMem"><b>–</b><span>memory units</span></div>
+      <div class="stat" id="sFail"><b>–</b><span>failed fixes kept</span></div>
+      <div class="stat" id="sLive"><b>0</b><span>learned today</span></div>
+    </div>
+    <div class="me"><div class="av" id="meAv">–</div><div><small>debugging as</small><select id="me"></select></div></div>
   </div>
-  <label class="muted" style="font-size:13px">You are
-    <select id="me"></select>
-  </label>
 </header>
-<nav>
-  <button class="on" data-tab="debug">Debug</button>
-  <button data-tab="insights">Team insights</button>
-  <button data-tab="timeline">Memory timeline</button>
-</nav>
-<main>
-  <!-- DEBUG -->
-  <section id="tab-debug" class="grid">
+
+<!-- DEBUG -->
+<section id="tab-debug">
+  <div class="wrap hero">
     <div>
-      <div class="card">
-        <h2>What broke?</h2>
-        <textarea id="err" placeholder="Paste the error, stack trace or symptom…"></textarea>
-        <div class="row">
-          <select id="svc"><option value="">service (optional)</option></select>
-          <input id="env" placeholder="environment, e.g. Docker, Python 3.11" style="flex:1;min-width:200px">
-        </div>
-        <div class="row">
-          <span class="muted" style="font-size:12px">Try:</span>
-          <span id="examples" class="row" style="margin:0;gap:6px"></span>
-        </div>
-        <div class="row" style="justify-content:space-between">
-          <label class="tog"><input type="checkbox" id="cmp" checked> Compare side by side with a memoryless LLM</label>
-          <button class="btn" id="go">Recall &amp; diagnose ⏎</button>
-        </div>
-      </div>
-      <div id="out"></div>
+      <div class="kicker">Kirana Cloud · on-call</div>
+      <h1>Your team has <em>fixed this</em> before.</h1>
+      <p class="lede">Paste what broke. DevRecall answers from every incident your team has already debugged, including the fixes that didn't work.</p>
+      <div class="kicker">Try a real incident</div>
+      <div class="ex-list" id="examples"></div>
     </div>
-    <aside style="display:flex;flex-direction:column;gap:18px">
-      <div class="card">
-        <h2>🧠 Memories recalled <span id="mHint" class="muted" style="text-transform:none;letter-spacing:0"></span></h2>
-        <div id="mems" class="mems"><div class="empty">Recalled memories from past incidents will appear here.</div></div>
+    <div>
+      <div class="term">
+        <div class="term-bar"><i></i><i></i><i></i><span class="t">incident.log</span></div>
+        <div class="gutter"><textarea id="err" spellcheck="false" placeholder="paste an error, stack trace or symptom…"></textarea></div>
+        <div class="term-foot">
+          <select id="svc"><option value="">service: any</option></select>
+          <input id="env" placeholder="environment · e.g. Docker, Python 3.11">
+          <label class="tog"><input type="checkbox" id="cmp" checked> vs. no memory</label>
+          <button class="go" id="go">Recall <kbd>Ctrl ↵</kbd></button>
+        </div>
       </div>
-      <div class="card">
-        <h2>Memory activity</h2>
-        <div id="log" class="log"><div class="l">waiting for the first incident…</div></div>
-      </div>
-    </aside>
-  </section>
+    </div>
+  </div>
+  <div class="tl"><div class="wrap">
+    <div class="tl-head"><h2 id="tlTitle">Team memory, <em>September → today</em></h2><span class="kicker" id="tlCap">each dot is a resolved incident</span></div>
+    <svg id="tlsvg" height="190"></svg>
+  </div></div>
+  <div class="wrap" id="out">
+    <div class="idle">
+      <div><b>Recall</b><span>Hindsight searches every past incident by meaning, keywords, entities and time, so <code>boto3</code> finds last month's <code>pandas</code> crash.</span></div>
+      <div><b>Reason</b><span>The answer cites real bug IDs, flags fixes that failed before, and tells you who on the team already solved it.</span></div>
+      <div><b>Retain</b><span>Click worked or didn't work. That outcome becomes team memory, and a failed fix is never suggested to anyone again.</span></div>
+    </div>
+  </div>
+</section>
 
-  <!-- INSIGHTS -->
-  <section id="tab-insights" class="hidden">
-    <div class="card">
-      <h2>Ask the team's memory (Hindsight reflect)</h2>
-      <div class="presets" id="presets"></div>
-      <div class="row">
-        <input id="q" placeholder="Ask anything about your team's incident history…" style="flex:1">
-        <button class="btn" id="ask">Reflect</button>
-      </div>
+<!-- INSIGHTS -->
+<section id="tab-insights" class="hidden">
+  <div class="wrap ins">
+    <div>
+      <div class="kicker">Hindsight reflect</div>
+      <h1>Ask your team's <em>history</em>.</h1>
+      <p class="lede" style="color:var(--ink2)">DevRecall reasons across every incident it remembers, not just the last one.</p>
+      <div class="qs" id="qs"></div>
+      <div class="ask-row"><input id="q" placeholder="Ask anything about past incidents…"><button class="go" id="ask">Ask</button></div>
     </div>
-    <div class="card md" id="ins" style="margin-top:18px"><div class="empty">Pick a question. DevRecall reasons over every incident it remembers.</div></div>
-  </section>
+    <div class="answer" id="ins"><div class="kicker">Pick a question</div><h2 style="margin-top:10px">Patterns nobody on the team has time to notice.</h2><p class="muted" style="color:var(--mute)">Recurring failures, traps people keep falling into, who knows what, and which guardrails would have prevented the most pain.</p></div>
+  </div>
+</section>
 
-  <!-- TIMELINE -->
-  <section id="tab-timeline" class="hidden grid">
-    <div class="card">
-      <h2>Everything DevRecall remembers</h2>
-      <table><thead><tr><th>ID</th><th>Date</th><th>Engineer</th><th>Service</th><th>What happened</th></tr></thead><tbody id="tl"></tbody></table>
-    </div>
-    <div class="card">
-      <h2>Recurring patterns</h2>
-      <div class="bars" id="bars"></div>
-    </div>
-  </section>
-</main>
+<!-- ARCHIVE -->
+<section id="tab-archive" class="hidden">
+  <div class="wrap arch">
+    <div><div class="kicker">Everything DevRecall remembers</div><h1>Memory archive</h1>
+      <table><thead><tr><th>ID</th><th>Date</th><th>Engineer</th><th>Service</th><th>What happened</th></tr></thead><tbody id="tbl"></tbody></table></div>
+    <div><div class="kicker">Recurring families</div><h1 style="font-size:36px">Patterns</h1><div class="bars" id="bars"></div></div>
+  </div>
+</section>
 <div class="toast" id="toast"></div>
 
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
-const COLORS = ["#f5b942","#6ea8ff","#3ecf8e","#ff8fab","#c39bff","#5ee3e3"];
-const color = n => COLORS[[...String(n)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
-const initials = n => String(n).split(" ").map(w => w[0]).join("").slice(0, 2);
-const daysAgo = d => { if (!d) return ""; const n = Math.round((Date.now() - new Date(d)) / 864e5); return n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`; };
+const TINTS = ["#ffd9c2","#d6e6ff","#d4f0de","#f6d6ea","#e6dcff","#fff0b8"];
+const tint = n => TINTS[[...String(n)].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length];
+const initials = n => String(n || "?").split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
+const DAY = 864e5, today = new Date(new Date().toISOString().slice(0, 10));
+const ago = d => { if (!d) return ""; const n = Math.round((today - new Date(d)) / DAY); return n <= 0 ? "today" : n === 1 ? "yesterday" : `${n}d ago`; };
+const WORDS = {first:1, second:2, third:3, fourth:4, fifth:5, sixth:6, seventh:7, eighth:8, ninth:9, tenth:10};
 
 const EXAMPLES = [
-  {label: "🐳 Missing module in Docker", service: "payments-api", env: "Docker, Python 3.11, docker compose",
+  {label: "boto3 missing inside the container", service: "payments-api", env: "Docker, Python 3.11, docker compose",
    error: "Traceback (most recent call last):\n  File \"/app/app/storage/s3.py\", line 2, in <module>\n    import boto3\nModuleNotFoundError: No module named 'boto3'"},
-  {label: "🐘 Postgres out of connections", service: "payments-api", env: "Kubernetes, scaled to 6 replicas for the year-end sale",
-   error: "sqlalchemy.exc.OperationalError: (psycopg2.OperationalError) connection to server at \"payments-db.internal\" (10.0.12.5), port 5432 failed: FATAL:  remaining connection slots are reserved for non-replication superuser connections"},
-  {label: "🕕 Evening refunds missing", service: "settlement-cron", env: "Python 3.11, Kubernetes CronJob",
+  {label: "Evening refunds vanished from the report", service: "settlement-cron", env: "Python 3.11, Kubernetes CronJob",
    error: "Daily refunds report for 14 Dec shows zero refunds after 6:30 PM, but merchants confirm they issued refunds that evening. No exceptions in logs."},
-  {label: "☸️ CrashLoopBackOff", service: "orders-service", env: "Kubernetes 1.29, Node 20",
+  {label: "Postgres out of connection slots", service: "payments-api", env: "Kubernetes, scaled to 6 replicas for the year-end sale",
+   error: "sqlalchemy.exc.OperationalError: (psycopg2.OperationalError) connection to server at \"payments-db.internal\" (10.0.12.5), port 5432 failed: FATAL:  remaining connection slots are reserved for non-replication superuser connections"},
+  {label: "Pods stuck in CrashLoopBackOff", service: "orders-service", env: "Kubernetes 1.29, Node 20",
    error: "Back-off restarting failed container orders-service (CrashLoopBackOff)\nLiveness probe failed: Get \"http://10.0.4.21:3000/healthz\": dial tcp 10.0.4.21:3000: connect: connection refused\nStarted after we added the catalogue preload on boot."},
 ];
-const PRESETS = ["What keeps breaking in our stack, and how often?", "Which fixes are traps we keep falling into?",
-  "Who should I ask about Postgres problems, and why?", "Which 3 guardrails would have prevented the most incidents?",
-  "What did we learn about timezones the hard way?"];
+const PRESETS = ["What keeps breaking in our stack?", "Which fixes are traps we keep falling into?", "Who should I ask about Postgres problems?",
+  "Which three guardrails would have prevented the most incidents?", "What did we learn about timezones the hard way?"];
 
-let meta = null, last = null, failed = [];
-const log = (cls, msg) => { const l = $("#log"); if (l.querySelector(".l") && l.children.length === 1) l.innerHTML = ""; l.insertAdjacentHTML("afterbegin", `<div class="${cls}">${new Date().toLocaleTimeString()}  ${esc(msg)}</div>`); };
-const toast = (msg) => { const t = $("#toast"); t.innerHTML = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 4200); };
+let meta = null, last = null, failed = [], hits = {}, learnedToday = 0;
+
+/* ---------- utils ---------- */
+function op(kind, msg) {
+  const o = $("#ops"); if (!o) return;
+  o.insertAdjacentHTML("afterbegin", `<div class="op ${kind}"><span class="k">${kind}</span>${esc(msg)}</div>`);
+}
+function toast(html) { const t = $("#toast"); t.innerHTML = html; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 4600); }
 async function api(path, body) {
   const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.detail ? (typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail)) : r.statusText);
+  if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : (j.detail ? JSON.stringify(j.detail) : r.statusText));
   return j;
 }
+function bump(id, val) { const el = $(id); el.querySelector("b").textContent = val; el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); }
 
-async function loadMeta(pulse) {
+/* ---------- meta ---------- */
+async function loadMeta(animate) {
   meta = await api("/api/meta");
-  $("#cInc").innerHTML = `<b>${meta.incidents}</b> incidents remembered`;
-  $("#cMem").innerHTML = `<b>${meta.memory_units ?? "?"}</b> memory units`;
-  $("#cFail").innerHTML = `<b>${meta.failed_fixes}</b> failed fixes on record`;
-  if (pulse) ["#cInc","#cMem","#cFail"].forEach(s => { $(s).classList.remove("pulse"); void $(s).offsetWidth; $(s).classList.add("pulse"); });
+  const set = animate ? bump : (id, v) => $(id).querySelector("b").textContent = v;
+  set("#sInc", meta.incidents); set("#sMem", meta.memory_units ?? "–"); set("#sFail", meta.failed_fixes);
   if (!$("#me").options.length) {
     $("#me").innerHTML = meta.developers.map(d => `<option ${d === "Arjun Mehta" ? "selected" : ""}>${esc(d)}</option>`).join("");
     $("#svc").innerHTML += meta.services.map(s => `<option>${esc(s)}</option>`).join("");
+    syncMe();
   }
-  renderTimeline();
+  drawTimeline(); renderArchive();
 }
+function syncMe() { const n = $("#me").value; $("#meAv").textContent = initials(n); $("#meAv").style.background = tint(n); }
 
-function renderTimeline() {
-  const rows = [...meta.live.map(x => ({id: x.incident_id, date: "today", developer: x.developer, service: x.service,
-      what: `${x.worked ? "✅ fixed by" : "❌ failed:"} ${x.fix}`, live: true})),
-    ...meta.timeline.map(b => ({id: b.id, date: b.date, developer: b.developer, service: b.service,
-      what: `${b.error.split("\n")[0].slice(0, 110)} <span class="muted">→ ${esc(b.root_cause)}</span>${b.failed ? ` <span class="badge low">${b.failed} failed fix${b.failed > 1 ? "es" : ""}</span>` : ""}`, raw: true}))];
-  $("#tl").innerHTML = rows.map(r => `<tr><td class="mcard" style="border:0;background:none;padding:7px 8px"><span class="id">${esc(r.id)}</span> ${r.live ? '<span class="live">LIVE</span>' : ""}</td>
-    <td class="muted" style="white-space:nowrap">${esc(r.date)}</td><td>${esc(r.developer)}</td><td><code>${esc(r.service)}</code></td>
-    <td>${r.raw ? r.what.replace(/^[^<]*/, m => esc(m)) : esc(r.what)}</td></tr>`).join("");
-  const max = Math.max(...meta.top_patterns.map(p => p[1]));
-  $("#bars").innerHTML = meta.top_patterns.map(([t, n]) => `<div class="bar"><code>${esc(t)}</code><span><span class="fill" style="width:${n / max * 100}%"></span></span><b>${n}</b></div>`).join("");
+/* ---------- signature: memory timeline ---------- */
+function drawTimeline(dropId) {
+  const svg = $("#tlsvg"), W = svg.clientWidth || 1200, laneH = 17, top = 24, left = 118, right = 70;
+  const live = meta.live.map(x => ({id: x.incident_id, date: today.toISOString().slice(0, 10), service: x.service || "unknown", live: x.worked ? "ok" : "bad", developer: x.developer}));
+  const items = [...meta.timeline, ...live];
+  const lanes = [...new Set([...meta.services, ...live.map(l => l.service)])];
+  const H = top + lanes.length * laneH + 12; svg.setAttribute("height", H);
+  const t0 = Math.min(...meta.timeline.map(b => +new Date(b.date))) - 6 * DAY, t1 = +today;
+  const x = d => left + (+new Date(d) - t0) / (t1 - t0) * (W - left - right);
+  const y = s => top + lanes.indexOf(s) * laneH + laneH / 2;
+  const nowX = x(today), nowY = top + lanes.length * laneH / 2;
+  let g = "";
+  lanes.forEach(s => { g += `<line class="lane" x1="${left}" x2="${W - right + 30}" y1="${y(s)}" y2="${y(s)}"/><text class="lane-l" x="0" y="${y(s) + 3.5}">${esc(s)}</text>`; });
+  const start = new Date(t0); for (let m = new Date(start.getFullYear(), start.getMonth() + 1, 1); m <= today; m.setMonth(m.getMonth() + 1)) {
+    const mx = x(m); g += `<line class="mline" x1="${mx}" x2="${mx}" y1="${top - 6}" y2="${H - 6}"/><text class="month" x="${mx + 4}" y="${top - 10}">${m.toLocaleString("en", {month: "short"})}</text>`;
+  }
+  const hitIds = Object.keys(hits);
+  items.filter(i => hits[i.id]).forEach(i => {
+    const sx = x(i.date), sy = y(i.service), mx = (sx + nowX) / 2, my = Math.min(sy, nowY) - 40 - Math.abs(nowX - sx) * .06;
+    g += `<path class="arc ${hits[i.id] === 2 ? "cited" : ""}" d="M${sx},${sy} Q${mx},${my} ${nowX},${nowY}"/>`;
+  });
+  g += `<line class="now" x1="${nowX}" x2="${nowX}" y1="${top - 6}" y2="${H - 6}"/><text class="now-l" x="${nowX + 6}" y="${top - 10}">NOW</text>`;
+  items.forEach(i => {
+    const h = hits[i.id], cls = i.live ? `live-${i.live}` : h === 2 ? "cited" : h ? "hit" : "";
+    const r = i.live ? 6 : h === 2 ? 6.5 : h ? 5 : 3.6, cx = x(i.date) - (i.live ? 10 + live.indexOf(i) * 4 : 0);
+    if (h === 2) g += `<circle class="halo" cx="${cx}" cy="${y(i.service)}" r="13"/>`;
+    g += `<circle class="dot ${cls} ${i.id === dropId ? "drop" : ""}" data-id="${esc(i.id)}" cx="${cx}" cy="${y(i.service)}" r="${r}"><title>${esc(i.id)} · ${esc(i.date)} · ${esc(i.developer || "")} · ${esc(i.service)}</title></circle>`;
+  });
+  svg.innerHTML = g;
+  if (hitIds.length) {
+    const ds = items.filter(i => hits[i.id] && !i.live).map(i => +new Date(i.date));
+    const span = ds.length ? Math.round((t1 - Math.min(...ds)) / DAY) : 0;
+    $("#tlTitle").innerHTML = `Recalled <em>${hitIds.length} incidents</em> from ${span} days of memory`;
+    $("#tlCap").textContent = "orange = recalled · ringed = cited in the answer";
+  }
 }
+$("#tlsvg").addEventListener("click", e => { const id = e.target.dataset && e.target.dataset.id; if (id) focusCase(id); });
 
-function renderMems(mems, cited = []) {
-  if (!mems.length) { $("#mems").innerHTML = '<div class="empty">Nothing relevant in memory yet.</div>'; return; }
-  const byBug = {};
-  mems.forEach(m => { const k = m.bug_id || "misc"; (byBug[k] ||= {...m, texts: []}).texts.push(m.text); });
-  const groups = Object.values(byBug).sort((a, b) => cited.includes(b.bug_id) - cited.includes(a.bug_id));
-  $("#mHint").textContent = `· ${mems.length} facts from ${groups.length} incidents`;
-  $("#mems").innerHTML = groups.map(g => `<div class="mcard ${cited.includes(g.bug_id) ? "cited" : ""}" id="m-${esc(g.bug_id)}">
-    <div class="meta"><span class="id">${esc(g.bug_id || "🧩 learned pattern")}</span>${g.kind === "feedback" ? '<span class="live">LEARNED LIVE</span>' : ""}
-      <span>${esc(g.date || "")} · ${esc(daysAgo(g.date))}</span><span>· ${esc(g.developer || "")}</span><span>· ${esc(g.service || "")}</span></div>
-    ${g.texts.slice(0, 3).map(t => `<div>• ${esc(t)}</div>`).join("")}</div>`).join("");
-}
-
-function answerHTML(a, mem) {
-  if (!a) return "";
-  const list = (xs) => (xs || []).map(x => `<li>${esc(x)}</li>`).join("");
-  const refs = (a.cited || []).map(c => `<button class="ref" data-ref="${esc(c)}">${esc(c)}</button>`).join("");
-  return `<div class="ans ${mem ? "mem" : "plain"}">
-    <div class="hd"><span>${mem ? "🧠 DevRecall · with team memory" : "🫥 Generic LLM · no memory"}</span>
-      <span class="badge ${esc(a.confidence)}">${esc(a.confidence || "")} confidence</span></div>
-    <h3>${esc(a.summary)}</h3>
-    ${a.pattern ? `<div class="pattern">🔁 ${esc(a.pattern)}</div>` : ""}
-    <div class="muted">${esc(a.likely_cause)}</div>
-    <h4>Fix</h4><ol>${list(a.fix_steps)}</ol>
+/* ---------- debug flow ---------- */
+function plainCard(a) {
+  return `<div class="col plain">
+    <div class="col-h"><span class="kicker">Same model · no memory</span><span class="pill ${esc(a.confidence)}">${esc(a.confidence)}</span></div>
+    <h3>${esc(a.summary)}</h3><div>${esc(a.likely_cause)}</div>
+    <ol>${(a.fix_steps || []).map(s => `<li>${esc(s)}</li>`).join("")}</ol>
     ${(a.commands || []).length ? `<pre>${esc(a.commands.join("\n"))}</pre>` : ""}
-    ${(a.avoid || []).length ? `<h4>Known traps · don't do this</h4>${a.avoid.map(t => `<div class="trap"><b>✗ ${esc(t.what)}</b><br><span class="muted">${esc(t.why)}</span> ${t.ref ? `<button class="ref" data-ref="${esc(t.ref)}">${esc(t.ref)}</button>` : ""}</div>`).join("")}` : ""}
-    ${a.ask && a.ask.name ? `<h4>Who knows this</h4><div class="who"><div class="avatar" style="background:${color(a.ask.name)}">${esc(initials(a.ask.name))}</div><div><b>${esc(a.ask.name)}</b> <span class="muted">${esc(a.ask.why)}</span> ${a.ask.ref ? `<button class="ref" data-ref="${esc(a.ask.ref)}">${esc(a.ask.ref)}</button>` : ""}</div></div>` : ""}
-    ${a.prevention ? `<h4>Prevent it next time</h4><div>${esc(a.prevention)}</div>` : ""}
-    ${refs ? `<h4>Based on</h4>${refs}` : ""}
-    <div class="muted" style="font-size:11px;margin-top:10px">${esc(a._model)} · ${(a._ms / 1000).toFixed(1)}s</div>
-    ${mem ? `<div class="fb"><div class="muted" style="font-size:12.5px;margin-bottom:6px">Did this fix it? Your answer becomes team memory.</div>
-      <div class="row" style="margin:0"><button class="btn ok" id="yes">✅ Worked</button><button class="btn no" id="no">❌ Didn't work</button>
-      <input id="note" placeholder="optional: what actually happened"></div></div>` : ""}
+    <div class="zero">0 memories used · no team context · ${(a._ms / 1000).toFixed(1)}s</div></div>`;
+}
+function refBtn(id) { return id ? `<button class="ref ${String(id).startsWith("LIVE") ? "live" : ""}" data-ref="${esc(id)}">${esc(id)}</button>` : ""; }
+function patternBlock(p) {
+  if (!p) return "";
+  const w = p.toLowerCase().match(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/);
+  const d = p.replace(/[A-Z]+-\d+/g, "").match(/\b(\d{1,2})(?:st|nd|rd|th)?\b/);
+  const n = w ? WORDS[w[1]] : d ? +d[1] : null;
+  return `<div class="pattern">${n && n < 50 ? `<div class="n">${n}<small>×</small></div>` : ""}<div><b>Recurring pattern</b>${esc(p)}</div></div>`;
+}
+function memCard(a, nmem) {
+  return `<div class="col mem">
+    <div class="col-h"><span class="kicker" style="color:var(--sig-ink)">DevRecall · grounded in ${nmem} memories</span><span class="pill ${esc(a.confidence)}">${esc(a.confidence)} confidence</span></div>
+    <h3>${esc(a.summary)}</h3>
+    ${patternBlock(a.pattern)}
+    <p class="cause">${esc(a.likely_cause)}</p>
+    <div class="sec">Do this</div><ol class="steps">${(a.fix_steps || []).map(s => `<li><span>${esc(String(s).replace(/^\s*\d+[.)]\s*/, ""))}</span></li>`).join("")}</ol>
+    ${(a.commands || []).length ? `<pre><button class="copy">copy</button>${esc(a.commands.join("\n"))}</pre>` : ""}
+    ${(a.avoid || []).length ? `<div class="sec">Tried before · failed</div>${a.avoid.map(t => `<div class="trap"><span class="tag">✗ don't</span><span class="what">${esc(t.what)}</span><div class="why">${esc(t.why)} ${refBtn(t.ref)}</div></div>`).join("")}` : ""}
+    ${a.ask && a.ask.name ? `<div class="sec">Who has fixed this</div><div class="who"><div class="av" style="background:${tint(a.ask.name)}">${esc(initials(a.ask.name))}</div><div><b>${esc(a.ask.name)}</b> ${refBtn(a.ask.ref)}<div style="color:var(--ink2);font-size:13px">${esc(a.ask.why)}</div></div></div>` : ""}
+    ${a.prevention ? `<div class="sec">Guardrail</div><div class="guard">${esc(a.prevention)}</div>` : ""}
+    ${(a.cited || []).length ? `<div class="sec">Sources</div><div>${a.cited.map(refBtn).join("")}</div>` : ""}
+    <div class="meta-line">${esc(a._model)} · ${(a._ms / 1000).toFixed(1)}s</div>
+    <div class="fb"><p>Did this fix it? <span>Your answer becomes team memory.</span></p>
+      <div class="fb-row"><button class="y" id="yes">✓ Worked</button><button class="n" id="no">✗ Didn't work</button><input id="note" placeholder="what actually happened? (optional)"></div></div>
   </div>`;
 }
-
-function fixText(a) { return (a.fix_steps || []).slice(0, 2).join(" then ") || a.summary; }
+function memsCol(mems, cited) {
+  const by = {};
+  mems.forEach(m => { const k = m.bug_id || "pattern:" + (m.text.slice(0, 20)); (by[k] ||= {...m, key: k, texts: []}).texts.push(m.text); });
+  const groups = Object.values(by).sort((a, b) => (cited.includes(b.bug_id) - cited.includes(a.bug_id)) || String(b.date).localeCompare(String(a.date)));
+  return `<div class="col">
+    <div class="col-h"><span class="kicker">Recalled from Hindsight</span><span class="kicker">${mems.length} facts · ${groups.length} sources</span></div>
+    <div class="mems">${groups.map(g => `<div class="case ${cited.includes(g.bug_id) ? "cited" : ""}" id="case-${esc(g.bug_id || "")}">
+      <div class="case-h"><span class="id">${g.bug_id ? esc(g.bug_id) : '<span class="badge-obs">LEARNED PATTERN</span>'} ${g.kind === "feedback" ? '<span class="badge-live">LIVE</span>' : ""}</span><span class="ago">${esc(g.date || "")} · ${esc(ago(g.date))}</span></div>
+      ${g.developer ? `<div class="case-p"><span class="av" style="background:${tint(g.developer)}">${esc(initials(g.developer))}</span>${esc(g.developer)} · ${esc(g.service || "")}</div>` : ""}
+      <ul>${g.texts.slice(0, 3).map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>`).join("")}</div>
+    <div class="ops" id="ops"></div></div>`;
+}
+function focusCase(id) {
+  const el = document.getElementById("case-" + id); if (!el) return;
+  el.scrollIntoView({behavior: "smooth", block: "center"}); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1400);
+}
 
 async function diagnose(retry) {
   const error = $("#err").value.trim();
   if (error.length < 3) { $("#err").focus(); return; }
   if (!retry) failed = [];
   const body = {error, developer: $("#me").value, service: $("#svc").value, environment: $("#env").value.trim(), failed_fixes: failed, compare: $("#cmp").checked};
+  const prevOps = $("#ops") ? $("#ops").innerHTML : "";
   $("#go").disabled = true;
-  $("#out").innerHTML = `<div class="card" style="margin-top:18px"><span class="spin"></span> ${retry ? "Re-diagnosing with what just failed…" : "Recalling similar incidents from team memory…"}</div>`;
-  log("r", `recall("${error.split("\n").pop().slice(0, 60)}")`);
+  $("#out").innerHTML = `<div class="loading"><div class="loader"></div>${retry ? "Re-diagnosing. The failed fix is now part of team memory…" : "recall → searching every incident your team has resolved…"}</div>`;
   try {
     const r = await api("/api/ask", body);
     last = {...r, body};
-    log("r", `recall → ${r.memory.length} facts in ${r.recall_ms} ms`);
-    log("l", `llm ${r.with._model} → ${(r.with._ms / 1000).toFixed(1)}s, cited ${(r.with.cited || []).join(", ") || "nothing"}`);
-    renderMems(r.memory, r.with.cited || []);
-    $("#out").innerHTML = `<div class="compare ${r.without ? "" : "single"}">${r.without ? answerHTML(r.without, false) : ""}${answerHTML(r.with, true)}</div>`;
-    $("#yes").onclick = () => feedback(true);
-    $("#no").onclick = () => feedback(false);
+    const cited = r.with.cited || [];
+    hits = {}; r.memory.forEach(m => m.bug_id && (hits[m.bug_id] = 1)); cited.forEach(c => hits[c] = 2);
+    drawTimeline();
+    $("#out").innerHTML = `<div class="results ${r.without ? "" : "single"}">${r.without ? plainCard(r.without) : ""}${memCard(r.with, r.memory.length)}${memsCol(r.memory, cited)}</div>`;
+    $("#ops").innerHTML = prevOps;
+    op("recall", `"${error.split("\n").pop().slice(0, 48)}" → ${r.memory.length} facts · ${r.recall_ms}ms`);
+    op("llm", `${r.with._model} → cited ${cited.join(", ") || "none"} · ${(r.with._ms / 1000).toFixed(1)}s`);
+    $("#yes").onclick = () => feedback(true); $("#no").onclick = () => feedback(false);
+    document.querySelectorAll("pre .copy").forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.parentElement.textContent.replace(/^copy/, "")); b.textContent = "copied"; });
+    window.scrollTo({top: $(".tl").offsetTop - 70, behavior: "smooth"});
   } catch (e) {
-    $("#out").innerHTML = `<div class="card trap" style="margin-top:18px">Something went wrong: ${esc(e.message)}. Try again.</div>`;
-    log("f", `error: ${e.message}`);
+    $("#out").innerHTML = `<div class="err"><b>Couldn't finish that.</b> ${esc(e.message)}<br><span style="color:var(--mute)">Nothing was lost. Try again in a few seconds.</span></div>`;
   } finally { $("#go").disabled = false; }
 }
 
 async function feedback(worked) {
-  const a = last.with, fix = fixText(a), note = $("#note").value.trim();
+  const a = last.with, fix = (a.fix_steps || []).slice(0, 2).join(" then ") || a.summary, note = $("#note").value.trim();
   $("#yes").disabled = $("#no").disabled = true;
-  log(worked ? "w" : "f", `retain(${last.incident_id}: fix ${worked ? "WORKED" : "FAILED"})`);
+  op(worked ? "retain" : "fail", `${last.incident_id}: fix ${worked ? "WORKED" : "FAILED"} → storing in Hindsight…`);
   try {
     const r = await api("/api/feedback", {incident_id: last.incident_id, developer: last.body.developer, service: last.body.service,
       error: last.body.error, fix, worked, note});
-    log(worked ? "w" : "f", `retain → stored in ${r.retain_ms} ms`);
+    op(worked ? "retain" : "fail", `${last.incident_id} retained · ${r.retain_ms}ms`);
+    learnedToday++; bump("#sLive", learnedToday);
     await loadMeta(true);
-    if (worked) {
-      toast(`✅ Saved as <b>${esc(last.incident_id)}</b>. Next time anyone on the team hits this, DevRecall already knows the fix.`);
-    } else {
-      toast("❌ Remembered as a failed fix. It will never be suggested again. Re-diagnosing…");
+    drawTimeline(last.incident_id);
+    if (worked) toast(`Saved as <b>${esc(last.incident_id)}</b>. Next time anyone on the team hits this, DevRecall already knows the fix.`);
+    else {
+      toast(`Remembered as a <b>failed fix</b>. Nobody on the team will be told to try it again. Re-diagnosing…`);
       failed.push(fix + (note ? ` (${note})` : ""));
-      diagnose(true);
+      setTimeout(() => diagnose(true), 900);
     }
-  } catch (e) { log("f", `retain failed: ${e.message}`); toast("Could not save feedback: " + esc(e.message)); $("#yes").disabled = $("#no").disabled = false; }
+  } catch (e) { op("fail", `retain error: ${e.message}`); toast("Couldn't save that: " + esc(e.message)); $("#yes").disabled = $("#no").disabled = false; }
 }
 
-async function reflect(q) {
-  if (!q) return;
-  $("#q").value = q;
-  $("#ins").innerHTML = `<span class="spin"></span> Reflecting over every remembered incident…`;
-  log("x", `reflect("${q.slice(0, 50)}")`);
-  try {
-    const r = await api("/api/insights", {question: q});
-    log("x", `reflect → ${(r.reflect_ms / 1000).toFixed(1)}s`);
-    $("#ins").innerHTML = `<h2>${esc(q)}</h2>` + md(r.answer);
-  } catch (e) { $("#ins").innerHTML = `<div class="trap">Reflect failed: ${esc(e.message)}</div>`; }
-}
-
-function md(s) {  // tiny, safe markdown: escape first, then format
+/* ---------- insights ---------- */
+function md(s) {
   const lines = esc(s).split("\n"); let html = "", list = null, code = false;
-  const inline = t => t.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(BUG-\d{4}|LIVE-\d{4})/g, '<span class="ref">$1</span>');
+  const inline = t => t.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\b(BUG-\d{4}|LIVE-\d{4})\b/g, '<span class="ref">$1</span>');
   const close = () => { if (list) { html += `</${list}>`; list = null; } };
   for (const l of lines) {
-    if (l.startsWith("```")) { close(); html += code ? "</pre>" : "<pre>"; code = !code; continue; }
+    if (l.trim().startsWith("```")) { close(); html += code ? "</pre>" : "<pre>"; code = !code; continue; }
     if (code) { html += l + "\n"; continue; }
     let m;
     if ((m = l.match(/^#{1,4}\s+(.*)/))) { close(); html += `<h3>${inline(m[1])}</h3>`; }
@@ -330,25 +502,47 @@ function md(s) {  // tiny, safe markdown: escape first, then format
   }
   close(); return html;
 }
+async function reflect(q) {
+  if (!q || q.length < 3) return;
+  $("#q").value = q;
+  document.querySelectorAll(".qs button").forEach(b => b.classList.toggle("on", b.textContent === q));
+  $("#ins").innerHTML = `<div class="kicker">reflect</div><h2 style="margin-top:10px">${esc(q)}</h2><div class="loading" style="border:0"><div class="loader"></div>reasoning across every remembered incident…</div>`;
+  try {
+    const r = await api("/api/insights", {question: q});
+    $("#ins").innerHTML = `<div class="kicker">reflect · ${(r.reflect_ms / 1000).toFixed(1)}s over the whole memory bank</div><h2 style="margin-top:10px">${esc(q)}</h2><div class="md">${md(r.answer)}</div>`;
+  } catch (e) { $("#ins").innerHTML = `<div class="err">Couldn't reflect: ${esc(e.message)}</div>`; }
+}
 
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
-  ["debug","insights","timeline"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+/* ---------- archive ---------- */
+function renderArchive() {
+  const live = meta.live.map(x => `<tr><td class="id">${esc(x.incident_id)} <span class="badge-live">LIVE</span></td><td class="d">today</td><td>${esc(x.developer)}</td><td><code>${esc(x.service)}</code></td>
+    <td>${x.worked ? "✓ fixed with" : "✗ failed:"} ${esc(x.fix)}${x.note ? `<span class="rc">${esc(x.note)}</span>` : ""}</td></tr>`);
+  const past = meta.timeline.map(b => `<tr><td class="id">${esc(b.id)}</td><td class="d">${esc(b.date)}</td><td>${esc(b.developer)}</td><td><code>${esc(b.service)}</code></td>
+    <td>${esc(b.error.split("\n")[0].slice(0, 120))}<span class="rc">→ ${esc(b.root_cause)} ${b.failed ? `<span class="fails">· ${b.failed} failed fix${b.failed > 1 ? "es" : ""} remembered</span>` : ""}</span></td></tr>`);
+  $("#tbl").innerHTML = [...live, ...past].join("");
+  const max = Math.max(...meta.top_patterns.map(p => p[1]));
+  $("#bars").innerHTML = meta.top_patterns.map(([t, n]) => `<div class="bar"><span>${esc(t)}</span><i style="width:${n / max * 100}%"></i><b>${n}</b></div>`).join("");
+}
+
+/* ---------- wiring ---------- */
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav.tabs button").forEach(x => x.classList.toggle("on", x === b));
+  ["debug", "insights", "archive"].forEach(t => $("#tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  if (b.dataset.tab === "debug") drawTimeline();
 });
-$("#examples").innerHTML = EXAMPLES.map((e, i) => `<button class="ex" data-i="${i}">${e.label}</button>`).join("");
-$("#examples").onclick = e => { const x = EXAMPLES[e.target.dataset.i]; if (!x) return; $("#err").value = x.error; $("#svc").value = x.service; $("#env").value = x.env; };
-$("#presets").innerHTML = PRESETS.map(p => `<button class="ex">${esc(p)}</button>`).join("");
-$("#presets").onclick = e => e.target.matches(".ex") && reflect(e.target.textContent);
+$("#examples").innerHTML = EXAMPLES.map((e, i) => `<button class="ex" data-i="${i}"><b>${esc(e.label)}</b><span class="svc">${esc(e.service)}</span></button>`).join("");
+$("#examples").onclick = e => { const b = e.target.closest(".ex"); if (!b) return; const x = EXAMPLES[b.dataset.i];
+  $("#err").value = x.error; $("#svc").value = x.service; $("#env").value = x.env; $("#err").focus(); };
+$("#qs").innerHTML = PRESETS.map(p => `<button>${esc(p)}</button>`).join("");
+$("#qs").onclick = e => e.target.matches("button") && reflect(e.target.textContent);
 $("#ask").onclick = () => reflect($("#q").value.trim());
 $("#q").onkeydown = e => e.key === "Enter" && reflect($("#q").value.trim());
 $("#go").onclick = () => diagnose(false);
 $("#err").onkeydown = e => (e.ctrlKey || e.metaKey) && e.key === "Enter" && diagnose(false);
-document.addEventListener("click", e => {
-  const ref = e.target.dataset && e.target.dataset.ref; if (!ref) return;
-  const el = document.getElementById("m-" + ref); if (!el) return;
-  el.scrollIntoView({behavior: "smooth", block: "center"}); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1400);
-});
-loadMeta().catch(e => log("f", "could not load: " + e.message));
+$("#me").onchange = syncMe;
+document.addEventListener("click", e => { const ref = e.target.dataset && e.target.dataset.ref; if (ref) focusCase(ref); });
+window.addEventListener("resize", () => meta && drawTimeline());
+loadMeta().catch(e => { $("#out").innerHTML = `<div class="err">Couldn't reach the DevRecall server: ${esc(e.message)}</div>`; });
 </script>
 </body>
 </html>

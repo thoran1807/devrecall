@@ -4,12 +4,14 @@ import os
 import time
 
 from dotenv import load_dotenv
-from groq import Groq
+from groq import Groq, RateLimitError
 
 load_dotenv()
 
-_groq = Groq(api_key=os.getenv("GROQ_API_KEY"), timeout=20, max_retries=0)
-MODELS = ["openai/gpt-oss-120b", "qwen/qwen3-32b"]
+_groq = Groq(api_key=os.getenv("GROQ_API_KEY"), timeout=25, max_retries=0)
+# primary model, then fallbacks with their own rate-limit buckets
+MODELS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
+MAX_FACTS = 40
 
 SCHEMA = """Return ONLY a JSON object with these keys:
 {
@@ -61,9 +63,14 @@ def _chat(system, user):
                 data = json.loads(r.choices[0].message.content)
                 data["_model"] = model
                 return data
-            except Exception as e:  # bad JSON, tool-call hiccup, rate limit: retry, then fall back
+            except RateLimitError as e:  # this model's quota is spent: go straight to the next one
                 last = e
-    raise RuntimeError(f"LLM unavailable: {last}")
+                print(f"[llm] {model} rate-limited, falling back", flush=True)
+                break
+            except Exception as e:  # bad JSON or a transient error: retry once, then fall back
+                last = e
+                print(f"[llm] {model} failed: {str(e)[:200]}", flush=True)
+    raise RuntimeError(f"All models are busy right now. Please retry in a few seconds. ({str(last)[:160]})")
 
 
 def _incident(req):
@@ -80,8 +87,8 @@ def _format_memory(facts):
     if not facts:
         return "TEAM MEMORY: (nothing relevant recalled)"
     rows = []
-    for f in facts:
-        tag = " | ".join(x for x in [f.get("bug_id"), f.get("date"), f.get("developer"), f.get("service")] if x)
+    for f in facts[:MAX_FACTS]:  # recall results are ranked; keep the prompt inside free-tier token limits
+        tag =" | ".join(x for x in [f.get("bug_id"), f.get("date"), f.get("developer"), f.get("service")] if x)
         rows.append(f"- [{tag}] {f['text']}")
     return "TEAM MEMORY:\n" + "\n".join(rows)
 
