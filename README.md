@@ -10,6 +10,9 @@
 ![llm](https://img.shields.io/badge/LLM-Groq%20gpt--oss--120b-7cc7ff?labelColor=081f3e)
 ![license](https://img.shields.io/badge/license-MIT-4ef0b0?labelColor=081f3e)
 
+### ▶ Try it live: [devrecall-xcjk.onrender.com](https://devrecall-xcjk.onrender.com)
+<sub>Free hosting sleeps when idle. The first load can take about 50 seconds.</sub>
+
 <img src="docs/home.png" alt="DevRecall home: paste an incident, see three months of team memory as a timeline" width="100%">
 
 </div>
