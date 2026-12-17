@@ -31,7 +31,7 @@ def ensure_bank():
         disposition={"skepticism": 4, "literalism": 4, "empathy": 2},
         reflect_mission=(
             "Answer like a staff engineer reviewing the team's incident history: name concrete bug IDs, "
-            "people, dates and recurring patterns. Be specific and brief."
+            "people, dates and recurring patterns. Refer to people by name, never by gendered pronouns. Be specific and brief."
         ),
     )
 
