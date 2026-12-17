@@ -13,7 +13,7 @@ Needs the DevRecall server running (uvicorn app:app) and agent_config.yaml:
 import asyncio
 import re
 
-from band import Agent
+from band import Agent, configure_logging_from_env
 from band.core.simple_adapter import SimpleAdapter
 
 from cli import post
@@ -93,4 +93,5 @@ class DevRecallAdapter(SimpleAdapter):
 
 
 if __name__ == "__main__":
+    configure_logging_from_env()
     asyncio.run(Agent.from_config("devrecall", adapter=DevRecallAdapter()).run())
