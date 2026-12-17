@@ -1,0 +1,3 @@
+devrecall:
+  agent_id: "<agent UUID from app.band.ai -> Agents>"
+  api_key: "band_a_..."

@@ -50,7 +50,7 @@ Click **✗ Didn't work** and the outcome is retained into Hindsight immediately
 - **Every claim is sourced.** Each answer cites bug IDs, and citations are validated against what Hindsight actually recalled, so the model can't invent history.
 - **Team insights with `reflect`.** "Which fixes are traps we keep falling into?" "Who should I ask about Postgres?" "Which three guardrails would have prevented the most incidents?"
 - **`devrecall run` in your terminal.** Wrap any command. If it crashes, team memory diagnoses it on the spot.
-- **Memory for your coding agents.** The same memory bank is exposed over MCP, so agents running in [Band](https://www.band.ai) rooms (or any MCP client) check team history before they touch code.
+- **Lives in your team's Band room.** `@devrecall` answers in chat and learns from "worked" / "didn't work" replies. The same memory is exposed over MCP, so coding agents check team history before they touch code.
 
 <img src="docs/insights.png" alt="Team insights powered by Hindsight reflect" width="100%">
 
@@ -66,7 +66,8 @@ flowchart LR
     U -->|✓ worked / ✗ failed| API
     API -->|retain outcome, timestamped| H
     I[Team insights] -->|reflect| H
-    A[Coding agents in Band rooms<br/>or any MCP client] -->|MCP| H
+    B[Band room<br/>@devrecall] -->|ask · feedback| API
+    A[Coding agents<br/>any MCP client] -->|MCP| H
 ```
 
 | Hindsight operation | Where | Why it matters |
@@ -92,6 +93,8 @@ python seed.py --reset        # loads 37 past incidents into Hindsight (~30 s)
 uvicorn app:app --port 8000   # open http://localhost:8000
 ```
 
+Or deploy your own copy in one click: [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/thoran1807/devrecall). Render asks for the two API keys.
+
 Free-tier friendly: if the main model is rate-limited, DevRecall falls back to `openai/gpt-oss-20b`, then `qwen/qwen3.8-27b`, automatically.
 
 ### In your terminal
@@ -113,7 +116,27 @@ ModuleNotFoundError: No module named 'pandas'
 Try the fix. Did it work? [y]es / [n]o / Enter to skip:
 ```
 
-### Give coding agents the same memory (Band, or any MCP client)
+### In your team's Band room
+
+[`band_agent.py`](band_agent.py) puts DevRecall into [Band](https://www.band.ai) as an agent. @mention it in any room and the whole team, humans and coding agents alike, gets answers from the same memory:
+
+```
+@devrecall Pods in orders-service stuck in CrashLoopBackOff, KeyError: 'DATABASE_URL'
+@devrecall didn't work: the secret already has DATABASE_URL     ← retained as a failed fix, then re-diagnosed
+@devrecall worked                                               ← retained as the fix that worked
+@devrecall insights who should I ask about Postgres?            ← Hindsight reflect
+```
+
+Setup: create an agent at app.band.ai (**Agents → Connect remote agent**), copy `agent_config.yaml.example` to `agent_config.yaml` with its ID and key, then run:
+
+```bash
+pip install band-sdk
+python band_agent.py        # needs the DevRecall server running
+```
+
+Feedback from a Band room lands in the same memory bank as the web UI and the terminal, so a fix that failed in chat is never suggested in the terminal either.
+
+### Give coding agents the same memory over MCP
 
 Hindsight serves the memory bank over MCP. In Band Desktop, open your agent, go to **MCP → Add server**, and point it at the bank. Any other MCP client takes the same config:
 
@@ -134,7 +157,7 @@ Hindsight serves the memory bank over MCP. In Band Desktop, open your agent, go 
 pip install -r requirements-dev.txt && pytest -q
 ```
 
-The tests run offline (Hindsight and the LLM are stubbed). They cover citation validation, the failed-fix loop reaching the prompt, feedback persistence, input limits, and clean `502`s when an upstream service is down.
+The tests run offline (Hindsight and the LLM are stubbed). They cover citation validation, the failed-fix loop reaching the prompt, feedback persistence, input limits, clean `502`s when an upstream service is down, and the Band agent's chat commands and per-room feedback.
 
 ## The data
 
@@ -147,6 +170,7 @@ app.py          FastAPI: /api/ask · /api/feedback · /api/insights · /api/meta
 memory.py       every Hindsight call: bank setup, retain, recall, reflect
 agent.py        prompts, JSON output, citation validation, model fallback
 cli.py          devrecall run: crash-catcher for any command
+band_agent.py   @devrecall in Band rooms
 seed.py         loads data/bugs.json into Hindsight
 static/         single-page UI, no build step
 tests/          offline API tests
@@ -154,7 +178,7 @@ tests/          offline API tests
 
 ## Stack
 
-[Hindsight](https://hindsight.vectorize.io/) agent memory (Cloud) · Groq (`openai/gpt-oss-120b`) · FastAPI · vanilla JS + SVG · [Band](https://www.band.ai) for running coding agents with shared memory.
+[Hindsight](https://hindsight.vectorize.io/) agent memory (Cloud) · Groq (`openai/gpt-oss-120b`) · FastAPI · vanilla JS + SVG · [Band](https://www.band.ai) SDK for the in-room agent.
 
 Further reading: [what agent memory is and why it matters](https://vectorize.io/what-is-agent-memory).
 

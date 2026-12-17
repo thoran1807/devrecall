@@ -33,7 +33,7 @@ Rules:
 - Ground your answer in TEAM MEMORY when it is relevant. Cite the bug IDs you used in "cited".
 - If memory says a fix FAILED, NEVER recommend it. Put it in "avoid" with the reason and bug ID.
 - Fixes listed under ALREADY TRIED (FAILED) must never be suggested again; propose the next best fix.
-- If an engineer fixed something similar, put them in "ask" (never the current user).
+- If an engineer fixed something similar, put them in "ask" (never the current user). Refer to people by name, never with gendered pronouns.
 - If the same family of bug happened before, describe it in "pattern": say this is occurrence number N (past matches + this one) and list the past bug IDs with months.
 - Only cite bug IDs that appear in TEAM MEMORY. If memory is irrelevant, say so and answer generically.
 - Be concrete: exact config keys, commands, file names. No filler.
