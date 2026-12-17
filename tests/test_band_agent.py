@@ -36,7 +36,7 @@ def test_diagnose_strips_mention_and_renders(calls):
 def test_failed_feedback_retains_then_rediagnoses_without_that_fix(calls):
     bot = band_agent.DevRecallAdapter()
     say(bot, "@devrecall No module named 'boto3'")
-    out = say(bot, "@devrecall didn't work: still crashing")
+    out = say(bot, "@thoranbilu1807/devrecall didn't work: still crashing")  # real Band handle format
     fb = calls[1][1]
     assert calls[1][0] == "/api/feedback" and fb["worked"] is False and fb["note"] == "still crashing"
     assert calls[2][1]["failed_fixes"] == ["pin boto3 then rebuild"]

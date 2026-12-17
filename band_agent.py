@@ -15,6 +15,7 @@ import re
 
 from band import Agent, configure_logging_from_env
 from band.core.simple_adapter import SimpleAdapter
+from band.runtime.formatters import strip_leading_mentions
 
 from cli import post
 
@@ -60,7 +61,7 @@ class DevRecallAdapter(SimpleAdapter):
         await tools.send_message(answer, mentions=[msg.sender_id])  # Band requires a mention: reply to the asker
 
     async def reply(self, content, who, room_id):
-        text = re.sub(r"^(\s*@[\w.-]+[,:]?\s*)+", "", content or "").strip()
+        text = strip_leading_mentions(content or "").strip()
         try:
             if not text or text.lower() in ("help", "?"):
                 return HELP
