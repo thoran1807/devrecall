@@ -120,6 +120,8 @@ Try the fix. Did it work? [y]es / [n]o / Enter to skip:
 
 [`band_agent.py`](band_agent.py) puts DevRecall into [Band](https://www.band.ai) as an agent. @mention it in any room and the whole team, humans and coding agents alike, gets answers from the same memory:
 
+<img src="docs/band.png" alt="DevRecall in a Band room: a failed fix is saved as LIVE-0001 and the next answer routes around it" width="100%">
+
 ```
 @devrecall Pods in orders-service stuck in CrashLoopBackOff, KeyError: 'DATABASE_URL'
 @devrecall didn't work: the secret already has DATABASE_URL     ← retained as a failed fix, then re-diagnosed
