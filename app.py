@@ -1,15 +1,19 @@
 """DevRecall web app.  Run: uvicorn app:app --port 8000"""
 import json
+import os
+import secrets
+import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 import agent
 import memory
+from redact import redact
 
 ROOT = Path(__file__).parent
 BUGS = json.loads((ROOT / "data" / "bugs.json").read_text(encoding="utf-8"))
@@ -17,8 +21,16 @@ STATE = ROOT / ".devrecall_state.json"
 DEVELOPERS = sorted({b["developer"] for b in BUGS})
 SERVICES = sorted({b["service"] for b in BUGS})
 
+TOKEN = os.getenv("DEVRECALL_TOKEN", "")  # set it to require "Authorization: Bearer <token>" on every API write
+
 app = FastAPI(title="DevRecall")
 pool = ThreadPoolExecutor(4)
+state_lock = threading.Lock()  # one writer at a time: ID allocation + state file (single-process deploy)
+
+
+def require_token(authorization: str = Header("")):
+    if TOKEN and not secrets.compare_digest(authorization.encode(), f"Bearer {TOKEN}".encode()):
+        raise HTTPException(401, "DevRecall token required")
 
 
 def load_live():
@@ -26,7 +38,9 @@ def load_live():
 
 
 def save_live(items):
-    STATE.write_text(json.dumps(items, indent=2), encoding="utf-8")
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(items, indent=2), encoding="utf-8")
+    os.replace(tmp, STATE)  # atomic: readers never see a half-written file
 
 
 class AskReq(BaseModel):
@@ -39,7 +53,6 @@ class AskReq(BaseModel):
 
 
 class FeedbackReq(BaseModel):
-    incident_id: str = Field(max_length=20)
     developer: str = Field(max_length=80)
     service: str = Field("", max_length=80)
     error: str = Field(max_length=8000)
@@ -72,8 +85,10 @@ def meta():
     }
 
 
-@app.post("/api/ask")
+@app.post("/api/ask", dependencies=[Depends(require_token)])
 def ask(req: AskReq):
+    req.error, req.environment = redact(req.error), redact(req.environment)
+    req.failed_fixes = [redact(f) for f in req.failed_fixes]
     r = req.model_dump()
     query = f"{req.error[:1500]}\nService: {req.service}\nEnvironment: {req.environment}"
     try:
@@ -87,25 +102,27 @@ def ask(req: AskReq):
         without = without_f.result() if without_f else None
     except Exception as e:
         raise HTTPException(502, str(e))
-    live = load_live()
-    return {"incident_id": f"LIVE-{len(live) + 1:04d}", "memory": facts, "recall_ms": recall_ms,
-            "with": with_mem, "without": without}
+    return {"memory": facts, "recall_ms": recall_ms, "with": with_mem, "without": without}
 
 
-@app.post("/api/feedback")
+@app.post("/api/feedback", dependencies=[Depends(require_token)])
 def feedback(req: FeedbackReq):
-    try:
-        ms = memory.retain_outcome(req.incident_id, req.developer, req.service or "unknown",
-                                   req.error[:1500], req.fix, req.worked, req.note)
-    except Exception as e:
-        raise HTTPException(502, f"Hindsight retain failed: {e}")
-    live = load_live()
-    live.append(req.model_dump())
-    save_live(live)
-    return {"retain_ms": ms, "memory_units": memory.memory_count()}
+    """Outcomes get their LIVE-#### ID here, under the lock, so concurrent sessions never share one."""
+    req.error, req.fix, req.note = redact(req.error), redact(req.fix), redact(req.note)
+    with state_lock:
+        live = load_live()
+        incident_id = f"LIVE-{len(live) + 1:04d}"
+        try:
+            ms = memory.retain_outcome(incident_id, req.developer, req.service or "unknown",
+                                       req.error[:1500], req.fix, req.worked, req.note)
+        except Exception as e:
+            raise HTTPException(502, f"Hindsight retain failed: {e}")
+        live.append({"incident_id": incident_id, **req.model_dump()})
+        save_live(live)
+    return {"incident_id": incident_id, "retain_ms": ms, "memory_units": memory.memory_count()}
 
 
-@app.post("/api/insights")
+@app.post("/api/insights", dependencies=[Depends(require_token)])
 def insights(req: InsightReq):
     try:
         text, ms = memory.reflect(req.question)

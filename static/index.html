@@ -366,8 +366,14 @@ function op(kind, msg) {
   o.insertAdjacentHTML("afterbegin", `<div class="op ${kind}"><span class="k">${kind}</span>${esc(msg)}</div>`);
 }
 function toast(html) { const t = $("#toast"); t.innerHTML = html; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 4600); }
-async function api(path, body) {
-  const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
+async function api(path, body, retry = true) {
+  const token = localStorage.getItem("devrecall_token");
+  const headers = {"Content-Type": "application/json", ...(token ? {Authorization: `Bearer ${token}`} : {})};
+  const r = await fetch(path, body ? {method: "POST", headers, body: JSON.stringify(body)} : {});
+  if (r.status === 401 && retry) {  // this deployment requires a team token
+    const t = prompt("This DevRecall needs your team token:");
+    if (t) { localStorage.setItem("devrecall_token", t.trim()); return api(path, body, false); }
+  }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : (j.detail ? JSON.stringify(j.detail) : r.statusText));
   return j;
@@ -506,10 +512,11 @@ async function diagnose(retry) {
 async function feedback(worked) {
   const a = last.with, fix = (a.fix_steps || []).slice(0, 2).join(" then ") || a.summary, note = $("#note").value.trim();
   $("#yes").disabled = $("#no").disabled = true;
-  op(worked ? "retain" : "fail", `${last.incident_id}: fix ${worked ? "WORKED" : "FAILED"} → storing in Hindsight…`);
+  op(worked ? "retain" : "fail", `fix ${worked ? "WORKED" : "FAILED"} → storing in Hindsight…`);
   try {
-    const r = await api("/api/feedback", {incident_id: last.incident_id, developer: last.body.developer, service: last.body.service,
+    const r = await api("/api/feedback", {developer: last.body.developer, service: last.body.service,
       error: last.body.error, fix, worked, note});
+    last.incident_id = r.incident_id;
     op(worked ? "retain" : "fail", `${last.incident_id} retained · ${r.retain_ms}ms`);
     learnedToday++; bump("#sLive", learnedToday);
     await loadMeta(true);

@@ -47,7 +47,6 @@ def test_ask_compares_and_drops_invented_citations(client):
     assert body["with"]["cited"] == ["BUG-0101"]          # BUG-9999 was never recalled
     assert body["without"]["cited"] == [] and body["without"]["ask"] is None
     assert body["memory"][0]["bug_id"] == "BUG-0101"
-    assert body["incident_id"] == "LIVE-0001"
 
 
 def test_ask_without_compare_skips_baseline(client):
@@ -65,12 +64,48 @@ def test_failed_fixes_reach_the_prompt(client, monkeypatch):
 def test_feedback_is_retained_and_logged(client, monkeypatch):
     calls = []
     monkeypatch.setattr(memory, "retain_outcome", lambda *a: calls.append(a) or 7)
-    r = client.post("/api/feedback", json={"incident_id": "LIVE-0001", "developer": "A", "service": "payments-api",
+    r = client.post("/api/feedback", json={"developer": "A", "service": "payments-api",
                                            "error": "boom", "fix": "rebuild", "worked": False, "note": "still broken"})
-    assert r.status_code == 200 and calls[0][5] is False
+    assert r.status_code == 200 and r.json()["incident_id"] == "LIVE-0001" and calls[0][5] is False
     meta = client.get("/api/meta").json()
     assert meta["live"][0]["incident_id"] == "LIVE-0001"
-    assert client.post("/api/ask", json={"error": "boom boom", "developer": "A"}).json()["incident_id"] == "LIVE-0002"
+
+
+def test_concurrent_sessions_never_share_an_incident_id(client, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    import time
+    monkeypatch.setattr(memory, "retain_outcome", lambda *a: time.sleep(0.05) or 1)  # a slow network call widens any race
+    fb = {"developer": "A", "error": "boom", "fix": "rebuild", "worked": True}
+    for _ in range(3):  # diagnoses that haven't had feedback yet don't reserve IDs
+        client.post("/api/ask", json={"error": "boom boom", "developer": "A"})
+    with ThreadPoolExecutor(8) as ex:
+        ids = list(ex.map(lambda _: client.post("/api/feedback", json=fb).json()["incident_id"], range(8)))
+    assert sorted(ids) == [f"LIVE-{i:04d}" for i in range(1, 9)]
+
+
+def test_secrets_are_redacted_before_llm_and_memory(client, monkeypatch):
+    seen, kept = {}, []
+    monkeypatch.setattr(agent, "_chat", lambda s, u: seen.setdefault("u", u) and fake_chat(s, u))
+    monkeypatch.setattr(memory, "retain_outcome", lambda *a: kept.append(a) or 1)
+    log = ("KeyError at boot. DATABASE_URL=postgres://app:hunter22@db:5432/x GROQ_API_KEY=gsk_abcdefghijklmnop1234567890 "
+           "AWS AKIAABCDEFGHIJKLMNOP  Authorization: Bearer eyJhbGciOi.eyJzdWIiOiIx.c2lnbmF0dXJl")
+    client.post("/api/ask", json={"error": log, "developer": "A", "compare": False})
+    client.post("/api/feedback", json={"developer": "A", "error": log, "fix": "x", "worked": False,
+                                       "note": "password=letmein123"})
+    stored = " ".join(map(str, kept[0])) + client.get("/api/meta").text
+    for secret in ("hunter22", "gsk_abcdefghij", "AKIAABCDEFGHIJKLMNOP", "eyJhbGciOi", "letmein123"):
+        assert secret not in seen["u"] and secret not in stored, secret
+    assert "KeyError at boot" in seen["u"] and "[REDACTED]" in seen["u"]
+
+
+def test_token_is_required_when_configured(client, monkeypatch):
+    monkeypatch.setattr(app_module, "TOKEN", "team-secret")
+    body = {"question": "what breaks?"}
+    monkeypatch.setattr(memory, "reflect", lambda q: ("ok", 1))
+    assert client.post("/api/insights", json=body).status_code == 401
+    assert client.post("/api/insights", json=body, headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert client.post("/api/insights", json=body, headers={"Authorization": "Bearer team-secret"}).status_code == 200
+    assert client.get("/api/meta").status_code == 200  # reads stay open for the dashboard
 
 
 def test_input_validation(client):

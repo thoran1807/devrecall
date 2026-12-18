@@ -11,14 +11,18 @@ import sys
 import urllib.request
 from collections import deque
 
+from redact import redact
+
 API = os.getenv("DEVRECALL_URL", "http://localhost:8000")
 ME = os.getenv("DEVRECALL_USER", "Arjun Mehta")
+TOKEN = os.getenv("DEVRECALL_TOKEN", "")
 os.system("")  # enable ANSI colours on Windows terminals
 G, R, Y, C, D, B, X = "\033[32m", "\033[31m", "\033[33m", "\033[36m", "\033[2m", "\033[1m", "\033[0m"
 
 
 def post(path, body):
-    req = urllib.request.Request(API + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {TOKEN}"} if TOKEN else {})}
+    req = urllib.request.Request(API + path, json.dumps(body).encode(), headers)
     with urllib.request.urlopen(req, timeout=120) as r:
         return json.load(r)
 
@@ -66,7 +70,7 @@ def main():
     if code == 0:
         return 0
 
-    error = "".join(tail).strip() or f"`{' '.join(cmd)}` exited with code {code}"
+    error = redact("".join(tail).strip()) or f"`{' '.join(cmd)}` exited with code {code}"  # secrets never leave this machine
     print(f"\n{R}💥 Exit code {code}. Asking the team's memory…{X}")
     body = {"error": error, "developer": ME, "service": args.service, "environment": args.env, "compare": False}
     try:
@@ -82,11 +86,11 @@ def main():
     except EOFError:
         ans = ""
     if ans in ("y", "n"):
-        note = input("What actually happened? (optional): ").strip() if ans == "n" else ""
+        note = redact(input("What actually happened? (optional): ").strip()) if ans == "n" else ""
         fix = " then ".join((a.get("fix_steps") or [a["summary"]])[:2])
-        post("/api/feedback", {"incident_id": r["incident_id"], "developer": ME, "service": args.service,
-                               "error": error[:1500], "fix": fix, "worked": ans == "y", "note": note})
-        print(f"{G}Saved to team memory as {r['incident_id']}. Nobody debugs this from scratch again.{X}")
+        saved = post("/api/feedback", {"developer": ME, "service": args.service,
+                                       "error": error[:1500], "fix": fix, "worked": ans == "y", "note": note})
+        print(f"{G}Saved to team memory as {saved['incident_id']}. Nobody debugs this from scratch again.{X}")
     return code
 
 

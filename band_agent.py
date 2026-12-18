@@ -46,7 +46,7 @@ def render(r):
         out.append(f"👤 **Ask {a['ask']['name']}**: {a['ask']['why']}")
     if a.get("cited"):
         out.append(f"Sources: {', '.join(a['cited'])} · {len(r.get('memory') or [])} memories recalled")
-    out.append(f"_Reply `@devrecall worked` or `@devrecall didn't work <what happened>` to save this as {r['incident_id']}._")
+    out.append("_Reply `@devrecall worked` or `@devrecall didn't work <what happened>` to save the outcome to team memory._")
     return "\n\n".join(out)
 
 
@@ -73,13 +73,13 @@ class DevRecallAdapter(SimpleAdapter):
             failed, worked = FAILED.match(text), WORKED.match(text)
             if (failed or worked) and last:
                 note = text[failed.end():] if failed else ""
-                await asyncio.to_thread(post, "/api/feedback", {
-                    "incident_id": last["id"], "developer": who, "service": "", "error": last["error"][:1500],
+                res = await asyncio.to_thread(post, "/api/feedback", {
+                    "developer": who, "service": "", "error": last["error"][:1500],
                     "fix": last["fix"], "worked": bool(worked), "note": note[:500]})
                 if worked:
                     self.last.pop(room_id)
-                    return f"✓ Saved as **{last['id']}**. Nobody on the team debugs this from scratch again."
-                saved = f"✗ Saved as **{last['id']}**: that fix is now a known trap for the whole team. Re-diagnosing…\n\n"
+                    return f"✓ Saved as **{res['incident_id']}**. Nobody on the team debugs this from scratch again."
+                saved = f"✗ Saved as **{res['incident_id']}**: that fix is now a known trap for the whole team. Re-diagnosing…\n\n"
                 return saved + await self.diagnose(last["error"], who, room_id, last["failed"] + [last["fix"]])
             return await self.diagnose(text, who, room_id, [])
         except Exception as e:  # never leave the room hanging
@@ -90,7 +90,7 @@ class DevRecallAdapter(SimpleAdapter):
             "error": error[:8000], "developer": who[:80], "failed_fixes": failed[-10:], "compare": False})
         a = r["with"]
         fix = " then ".join((a.get("fix_steps") or [a["summary"]])[:2])
-        self.last[room_id] = {"id": r["incident_id"], "error": error, "fix": fix, "failed": failed}
+        self.last[room_id] = {"error": error, "fix": fix, "failed": failed}
         return render(r)
 
 

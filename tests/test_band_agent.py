@@ -5,7 +5,7 @@ import pytest
 pytest.importorskip("band")
 import band_agent  # noqa: E402
 
-ANSWER = {"incident_id": "LIVE-0001", "memory": [{}, {}],
+ANSWER = {"memory": [{}, {}],
           "with": {"summary": "boto3 missing", "pattern": "4th time", "fix_steps": ["pin boto3", "rebuild"],
                    "commands": ["docker compose build"], "cited": ["BUG-0101"],
                    "avoid": [{"what": "pip install in container", "why": "lost on restart", "ref": "BUG-0101"}],
@@ -18,7 +18,7 @@ def calls(monkeypatch):
 
     def fake_post(path, body):
         log.append((path, body))
-        return ANSWER if path == "/api/ask" else {"answer": "ok", "reflect_ms": 900, "retain_ms": 5}
+        return ANSWER if path == "/api/ask" else {"answer": "ok", "reflect_ms": 900, "retain_ms": 5, "incident_id": "LIVE-0001"}
     monkeypatch.setattr(band_agent, "post", fake_post)
     return log
 

@@ -156,13 +156,20 @@ Hindsight serves the memory bank over MCP. In Band Desktop, open your agent, go 
 }
 ```
 
+## Security and limits
+
+- **Secrets are scrubbed before they travel.** Crash logs often carry credentials. [`redact.py`](redact.py) masks passwords, `key=value` secrets, credentials in URLs, bearer tokens, JWTs, private keys, and AWS, GitHub, Slack, Groq and OpenAI-style keys. The CLI redacts on your machine before anything is sent, and the API redacts again before the LLM call and before anything is retained into team memory, so the Band agent and the web UI are covered too.
+- **Optional team token.** Set `DEVRECALL_TOKEN` and every API write (`/api/ask`, `/api/feedback`, `/api/insights`) requires `Authorization: Bearer <token>`. The CLI and Band agent read the same variable; the web UI asks for it once. The public demo leaves it unset so anyone can try it.
+- **Incident IDs are assigned by the server** when an outcome is recorded, under a lock, so two people giving feedback at once never share a `LIVE-####` ID.
+- **Hindsight is the source of truth.** `.devrecall_state.json` is only a local index of today's live outcomes for the dashboard, written atomically. It assumes one server process; a multi-instance deployment would move that index to a database.
+
 ## Tests
 
 ```bash
 pip install -r requirements-dev.txt && pytest -q
 ```
 
-The tests run offline (Hindsight and the LLM are stubbed). They cover citation validation, the failed-fix loop reaching the prompt, feedback persistence, input limits, clean `502`s when an upstream service is down, and the Band agent's chat commands and per-room feedback.
+The tests run offline (Hindsight and the LLM are stubbed). They cover citation validation, the failed-fix loop reaching the prompt, feedback persistence, unique incident IDs under concurrent feedback, secret redaction before the LLM and memory, the optional team token, input limits, clean `502`s when an upstream service is down, and the Band agent's chat commands and per-room feedback.
 
 ## The data
 
@@ -176,6 +183,7 @@ memory.py       every Hindsight call: bank setup, retain, recall, reflect
 agent.py        prompts, JSON output, citation validation, model fallback
 cli.py          devrecall run: crash-catcher for any command
 band_agent.py   @devrecall in Band rooms
+redact.py       scrubs credentials from logs before they leave the machine
 seed.py         loads data/bugs.json into Hindsight
 static/         single-page UI, no build step
 tests/          offline API tests
